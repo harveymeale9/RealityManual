@@ -11,7 +11,7 @@ From https://github.com/harveymeale9/RealityManual
 + git merge --ff-only origin/main
 Already up to date.
 ++ git rev-parse HEAD
-+ NEW_HEAD=a03cc279cd2b5f525e2eff524ccd076a7a7bbb58
++ NEW_HEAD=4b13e80e1b970642a48591c3591d4c9547a1a68b
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -24,12 +24,12 @@ Already up to date.
 + NEEDS_REBUILD=1
 + '[' -n 025dc15ba3d0ea4a0a802ebd035991f9788e238e ']'
 + git cat-file -e '025dc15ba3d0ea4a0a802ebd035991f9788e238e^{commit}'
-++ git diff --name-only 025dc15ba3d0ea4a0a802ebd035991f9788e238e a03cc279cd2b5f525e2eff524ccd076a7a7bbb58 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
+++ git diff --name-only 025dc15ba3d0ea4a0a802ebd035991f9788e238e 4b13e80e1b970642a48591c3591d4c9547a1a68b -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
 + '[' -z '' ']'
 + NEEDS_REBUILD=0
 + '[' 0 = 1 ']'
 + '[' 0 = 0 ']'
-+ echo 'no backend changes between 025dc15ba3d0ea4a0a802ebd035991f9788e238e and a03cc279cd2b5f525e2eff524ccd076a7a7bbb58 — already live via git pull, skipping rebuild/restart'
-no backend changes between 025dc15ba3d0ea4a0a802ebd035991f9788e238e and a03cc279cd2b5f525e2eff524ccd076a7a7bbb58 — already live via git pull, skipping rebuild/restart
++ echo 'no backend changes between 025dc15ba3d0ea4a0a802ebd035991f9788e238e and 4b13e80e1b970642a48591c3591d4c9547a1a68b — already live via git pull, skipping rebuild/restart'
+no backend changes between 025dc15ba3d0ea4a0a802ebd035991f9788e238e and 4b13e80e1b970642a48591c3591d4c9547a1a68b — already live via git pull, skipping rebuild/restart
 + exit 0
 ssh exit code: 0
