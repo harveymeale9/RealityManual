@@ -1659,6 +1659,18 @@ footer a:hover { color: var(--ink-soft); }
   line-height: 1.5;
 }
 
+.made-to-order-note {
+  margin: 1.25rem 0 1rem;
+  padding: 0.85rem 1rem;
+  border-left: 2px solid var(--accent);
+  background: var(--bg-2);
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.made-to-order-note[hidden] { display: none; }
+
 .summary-row.total {
   border-top: 1px solid var(--border);
   margin-top: 0.6rem;

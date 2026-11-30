@@ -4,6 +4,7 @@
 
   const form = document.getElementById('checkout-form');
   const submitButton = document.getElementById('submit-button');
+  const madeToOrderNote = document.getElementById('made-to-order-note');
   const errorBanner = document.getElementById('form-error-banner');
   const countrySelect = document.getElementById('country_code');
   const postalInput = document.getElementById('postal_code');
@@ -26,7 +27,7 @@
   form.email.addEventListener('input', () => {
     // Email only affects pricing when a voucher is present. Without one,
     // changing/autofilling email must not invalidate a valid shipping quote.
-    if (voucherInput.value.trim()) { lastQuote = null; clearTimeout(postalDebounceTimer); postalDebounceTimer = setTimeout(updateShipping, 500); }
+    if (voucherInput.value.trim()) { lastQuote = null; updateMadeToOrderNote(); clearTimeout(postalDebounceTimer); postalDebounceTimer = setTimeout(updateShipping, 500); }
   });
   const PHONE_REGEX = /^\+?[\d\s\-.()/]{6,35}$/;
   function canadianPostalCode(value) {
@@ -85,7 +86,23 @@
   }, { once: true });
 
   populateCountrySelect();
+  for (const field of [form.street1, form.city, countrySelect, postalInput]) {
+    field.addEventListener('input', updateMadeToOrderNote);
+    field.addEventListener('change', updateMadeToOrderNote);
+  }
   initializeStripe();
+
+  function updateMadeToOrderNote() {
+    madeToOrderNote.hidden = !(
+      lastQuote &&
+      lastQuote.countryCode === countrySelect.value &&
+      lastQuote.postalCode === postalInput.value.trim() &&
+      lastQuote.quantity === getQuantity() &&
+      lastQuote.voucherCode === voucherInput.value.trim().toUpperCase() &&
+      (!lastQuote.voucherCode || lastQuote.email === form.email.value.trim()) &&
+      form.street1.value.trim() && form.city.value.trim()
+    );
+  }
 
   async function initializeStripe() {
     let setupStage = 'availability_request';
@@ -172,6 +189,7 @@
     // change. Debounced so we're not firing a request per keystroke.
     postalInput.addEventListener('input', () => {
       lastQuote = null;
+      updateMadeToOrderNote();
       shippingOriginNote.hidden = true;
       clearTimeout(postalDebounceTimer);
       postalDebounceTimer = setTimeout(updateShipping, 500);
@@ -198,6 +216,7 @@
     voucherInput.addEventListener('change', updateShipping);
     voucherInput.addEventListener('input', () => {
       lastQuote = null;
+      updateMadeToOrderNote();
       clearTimeout(postalDebounceTimer);
       postalDebounceTimer = setTimeout(updateShipping, 500);
     });
@@ -238,6 +257,7 @@
     const clamped = Math.min(QUANTITY_MAX, Math.max(QUANTITY_MIN, Math.round(n) || QUANTITY_MIN));
     quantityInput.value = clamped;
     lastQuote = null;
+    updateMadeToOrderNote();
     voucherDiscountRow.hidden = true;
     // Immediate client-side estimate - updateShipping() below then confirms
     // the real (server-authoritative) number once BookVault responds,
@@ -259,6 +279,7 @@
   async function updateShipping() {
     const requestId = ++shippingRequestSeq;
     lastQuote = null;
+    updateMadeToOrderNote();
     lastShippingError = false;
     shippingOriginNote.hidden = true;
     voucherDiscountRow.hidden = true;
@@ -325,6 +346,7 @@
   function applyQuote(data, address) {
     currentTotalCents = data.total_price_cents;
     lastQuote = { ...address, totalPriceCents: data.total_price_cents, voucherInvalid: Boolean(data.voucher_invalid) };
+    updateMadeToOrderNote();
     const voucherField = form.querySelector('[data-field="voucher_code"]');
     if (voucherField) {
       voucherField.classList.remove('has-error');
