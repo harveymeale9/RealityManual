@@ -70,6 +70,14 @@ function setup(options) {
     return 'editor-sources/' + id + '/original.mp4';
   }
 
+  function editorPreviewKey(projectId, kind, digest) {
+    const id = clean(projectId, 128);
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || !/^(source|render)$/.test(kind) || !/^[a-f0-9]{16}$/.test(digest)) {
+      throw new Error('Invalid Editor preview identity.');
+    }
+    return 'editor-previews/' + id + '/' + kind + '-v3-' + digest + '.mp4';
+  }
+
   async function headKey(key) {
     requireConfigured();
     const result = await client.send(new commandTypes.HeadObjectCommand({ Bucket: bucket, Key: key }));
@@ -112,6 +120,26 @@ function setup(options) {
 
   async function uploadEditorSource(projectId, filePath, contentType) {
     return uploadPath(editorSourceKey(projectId), filePath, contentType, { editorprojectid: clean(projectId, 128) });
+  }
+
+  async function uploadEditorPreview(projectId, kind, digest, filePath) {
+    return uploadPath(editorPreviewKey(projectId, kind, digest), filePath, 'video/mp4', {
+      editorprojectid: clean(projectId, 128), previewkind: kind
+    });
+  }
+
+  async function deleteEditorPreviews(projectId) {
+    requireConfigured();
+    // Validate the project ID with the same boundary as preview uploads.
+    const prefix = editorPreviewKey(projectId, 'source', '0000000000000000').replace(/source-v3-.*$/, '');
+    let continuationToken;
+    do {
+      const page = await client.send(new commandTypes.ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: continuationToken }));
+      for (const item of page.Contents || []) {
+        if (item.Key && item.Key.startsWith(prefix)) await deleteKey(item.Key);
+      }
+      continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (continuationToken);
   }
 
   async function beginEditorSource(projectId, contentType) {
@@ -295,9 +323,12 @@ function setup(options) {
     missing: missing.slice(),
     objectKey: objectKey,
     editorSourceKey: editorSourceKey,
+    editorPreviewKey: editorPreviewKey,
     headKey: headKey,
     uploadFile: uploadFile,
     uploadEditorSource: uploadEditorSource,
+    uploadEditorPreview: uploadEditorPreview,
+    deleteEditorPreviews: deleteEditorPreviews,
     beginEditorSource: beginEditorSource,
     uploadEditorSourcePart: uploadEditorSourcePart,
     finishEditorSource: finishEditorSource,

@@ -12,6 +12,59 @@ const express = require('express');
 const Database = require('better-sqlite3');
 const editor = require('../src/videoEditorService');
 const { maskCaption } = require('../public/lib/captionMask');
+const r2Storage = require('../src/r2Storage');
+
+test('Editor review preview redirects to direct R2 playback and falls back safely', async function (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-editor-direct-preview-'));
+  const db = new Database(path.join(dir, 'test.sqlite'));
+  db.exec('CREATE TABLE records (store_name TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (store_name, id))');
+  const id = crypto.randomUUID();
+  const mediaDir = path.join(dir, 'editor', id);
+  fs.mkdirSync(mediaDir, { recursive: true });
+  fs.writeFileSync(path.join(mediaDir, 'source'), Buffer.alloc(4096, 1));
+  fs.writeFileSync(path.join(mediaDir, 'preview.mp4'), Buffer.alloc(4096, 2));
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO records (store_name,id,data,updated_at) VALUES (?,?,?,?)').run('editorProjects', id, JSON.stringify({
+    id: id, fileName: 'take.mp4', browserPreviewRequired: true, browserPreviewStatus: 'ready', browserPreviewVersion: 3,
+    sourcePreparationStatus: 'ready', updatedAt: now
+  }), now);
+  const keyBuilder = r2Storage.setup({});
+  let uploads = 0;
+  let failSigning = false;
+  const storage = {
+    configured: true,
+    editorPreviewKey: keyBuilder.editorPreviewKey,
+    headKey: async function () { throw { $metadata: { httpStatusCode: 404 } }; },
+    uploadEditorPreview: async function (projectId, kind, digest, filePath) {
+      uploads++;
+      assert.equal(projectId, id);
+      assert.equal(kind, 'source');
+      assert.equal(digest.length, 16);
+      return { sizeBytes: fs.statSync(filePath).size };
+    },
+    signedGetUrl: async function () {
+      if (failSigning) throw new Error('Synthetic R2 outage');
+      return 'https://example.test/review.mp4';
+    }
+  };
+  const service = editor.setup({ db: db, dataDir: dir, storage: storage, transcribeDetailed: async function () { return { text: '', words: [] }; } });
+  const app = express(); app.use('/api/editor', service.router);
+  const server = http.createServer(app);
+  await new Promise(function (resolve) { server.listen(0, '127.0.0.1', resolve); });
+  t.after(function () { server.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/editor/' + id + '/source?direct=1';
+  let response = await fetch(url, { redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), 'https://example.test/review.mp4');
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+  response = await fetch(url, { redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(uploads, 1);
+  failSigning = true;
+  response = await fetch(url, { headers: { Range: 'bytes=0-1023' } });
+  assert.equal(response.status, 206);
+  assert.equal((await response.arrayBuffer()).byteLength, 1024);
+});
 
 test('viewer captions mask whole swear words without changing transcript text or harmless words', function () {
   const spoken = 'Fucking shit, BULLSHIT! This class assistant is not a bitch.';
@@ -659,7 +712,7 @@ test('Editor UI batches transcript cuts behind one explicit preview rebuild', fu
   assert.match(source, /Adjusted automatic timeline cut/);
   assert.match(source, /Cut edge moved/);
   assert.match(page, /lib\/captionMask\.js\?v=20261015-mask-swears/);
-  assert.match(page, /editor\.js\?v=20261120-transcript-before-master-v161/);
+  assert.match(page, /editor\.js\?v=20261130-r2-playback/);
   assert.match(source, /Transcription needs attention/);
   assert.match(source, /id="editorDeleteFailed">Delete recording/);
   assert.match(source, /workspace\.querySelector\('#editorDeleteFailed'\)\.onclick = function \(\) \{ deleteCurrentRecording\(this\); \}/);

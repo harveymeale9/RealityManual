@@ -1595,6 +1595,9 @@ function setup(options) {
   const delStmt = db.prepare('DELETE FROM records WHERE store_name = ? AND id = ?');
   const transcriptionJobs = new Map();
   const previewJobs = new Map();
+  const directPreviewJobs = new Map();
+  const directPreviewHashes = new Map();
+  const verifiedDirectPreviews = new Set();
   const renderPreviewJobs = new Map();
   const renderJobs = new Map();
   const masterRenderJobs = new Map();
@@ -1814,6 +1817,61 @@ function setup(options) {
   function previewPath(id) { return path.join(projectDir(id), 'preview.mp4'); }
   function renderPath(id) { return path.join(projectDir(id), 'render.mp4'); }
   function renderPreviewPath(id) { return path.join(projectDir(id), 'render-preview.mp4'); }
+  async function directPreviewDigest(filePath) {
+    const stat = await fs.promises.stat(filePath);
+    const cached = directPreviewHashes.get(filePath);
+    if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) return cached.digest;
+    const digest = await new Promise(function (resolve, reject) {
+      const hash = crypto.createHash('sha256');
+      const stream = fs.createReadStream(filePath);
+      stream.on('data', function (chunk) { hash.update(chunk); });
+      stream.once('error', reject);
+      stream.once('end', function () { resolve(hash.digest('hex').slice(0, 16)); });
+    });
+    directPreviewHashes.set(filePath, { size: stat.size, mtimeMs: stat.mtimeMs, digest: digest });
+    return digest;
+  }
+  async function directPreviewUrl(id, kind, filePath) {
+    if (!storage || !storage.configured || !storage.editorPreviewKey || !storage.uploadEditorPreview || !storage.signedGetUrl) return '';
+    const digest = await directPreviewDigest(filePath);
+    const key = storage.editorPreviewKey(id, kind, digest);
+    if (!verifiedDirectPreviews.has(key)) {
+      if (!directPreviewJobs.has(key)) {
+        const job = (async function () {
+          const expectedSize = fs.statSync(filePath).size;
+          let remote;
+          try { remote = await storage.headKey(key); }
+          catch (error) {
+            if (Number(error && error.$metadata && error.$metadata.httpStatusCode) !== 404) throw error;
+          }
+          if (!remote || remote.sizeBytes !== expectedSize) {
+            remote = await storage.uploadEditorPreview(id, kind, digest, filePath);
+          }
+          if (remote.sizeBytes !== expectedSize) throw new Error('Editor preview upload size mismatch.');
+          verifiedDirectPreviews.add(key);
+        })().finally(function () { directPreviewJobs.delete(key); });
+        directPreviewJobs.set(key, job);
+      }
+      await directPreviewJobs.get(key);
+    }
+    // This bearer URL grants access only to this review copy, never the raw
+    // camera original. The browser streams it from R2 rather than across the
+    // lossy VPS-to-Cloudflare origin hop on every tiny video range.
+    return storage.signedGetUrl(key, 6 * 60 * 60);
+  }
+  async function redirectDirectPreview(req, res, id, kind, filePath) {
+    if (req.method !== 'GET' || req.query.direct !== '1') return false;
+    try {
+      const url = await directPreviewUrl(id, kind, filePath);
+      if (!url) return false;
+      res.set('Referrer-Policy', 'no-referrer');
+      res.redirect(302, url);
+      return true;
+    } catch (error) {
+      console.warn('Editor direct preview unavailable; using local stream:', String(error.message || error).slice(0, 200));
+      return false;
+    }
+  }
   function insertedClipPath(id, clipId) { return path.join(projectDir(id), 'inserted-clip-' + clipId + '.mp4'); }
   function isId(id) { return /^[A-Za-z0-9_-]{1,128}$/.test(String(id || '')); }
   function availableDiskBytes() {
@@ -4049,7 +4107,7 @@ function setup(options) {
     }
   });
 
-  router.get('/:id/source', function (req, res) {
+  router.get('/:id/source', async function (req, res) {
     if (!isId(req.params.id)) return res.status(404).end();
     const project = getProject(req.params.id);
     if (!project) return res.status(404).end();
@@ -4078,8 +4136,10 @@ function setup(options) {
         message: project.browserPreviewStatus === 'error' ? 'The browser review copy needs retrying.' : 'The browser review copy is still being prepared.'
       });
     }
+    const filePath = useProxy ? previewPath(req.params.id) : sourcePath(req.params.id);
+    if (useProxy && await redirectDirectPreview(req, res, project.id, 'source', filePath)) return;
     res.type(useProxy ? 'video/mp4' : normalizedVideoMimeType(project.fileName, project.mimeType));
-    res.sendFile(useProxy ? previewPath(req.params.id) : sourcePath(req.params.id));
+    res.sendFile(filePath);
   });
 
   async function sendEditorAudioPreview(req, res) {
@@ -4115,7 +4175,7 @@ function setup(options) {
   // frontend cache-key release propagates.
   router.post('/:id/audio-preview/:trackId', sendEditorAudioPreview);
 
-  router.get('/:id/render', function (req, res) {
+  router.get('/:id/render', async function (req, res) {
     if (!isId(req.params.id) || !fs.existsSync(renderPath(req.params.id))) return res.status(404).end();
     const project = getProject(req.params.id);
     if (!project || project.renderStatus !== 'ready') return res.status(404).end();
@@ -4123,10 +4183,10 @@ function setup(options) {
     if (req.query.inline === '1') {
       let previewExists = false;
       try { previewExists = fs.statSync(renderPreviewPath(req.params.id)).size > 1024; } catch (error) {}
-      if (previewExists && project.renderPreviewStatus === 'ready' && Number(project.renderPreviewVersion) === BROWSER_PREVIEW_VERSION) {
-        return res.sendFile(renderPreviewPath(req.params.id));
-      }
-      return res.sendFile(renderPath(req.params.id));
+      const filePath = previewExists && project.renderPreviewStatus === 'ready' && Number(project.renderPreviewVersion) === BROWSER_PREVIEW_VERSION
+        ? renderPreviewPath(req.params.id) : renderPath(req.params.id);
+      if (await redirectDirectPreview(req, res, project.id, 'render', filePath)) return;
+      return res.sendFile(filePath);
     }
     res.download(renderPath(req.params.id), path.parse(project.fileName || 'recording').name + '-edited.mp4');
   });
@@ -4141,6 +4201,9 @@ function setup(options) {
       return res.json({ ok: true });
     }
     if (sourcePreparationJobs.has(req.params.id)) return res.status(409).json({ error: 'source_preparation_in_progress', message: 'Wait for this large recording to finish archiving and compacting before deleting it.' });
+    if (Array.from(directPreviewJobs.keys()).some(function (key) { return key.startsWith('editor-previews/' + req.params.id + '/'); })) {
+      return res.status(409).json({ error: 'preview_upload_in_progress', message: 'Wait for the review copy to finish preparing before deleting this recording.' });
+    }
     if (renderJobs.has(req.params.id)) return res.status(409).json({ error: 'render_in_progress', message: 'Wait for the editing preview to finish before deleting this recording.' });
     if (clipInsertJobs.has(req.params.id)) return res.status(409).json({ error: 'clip_insert_running', message: 'Wait for the inserted clip to finish preparing before deleting this recording.' });
     if (productionJobs.has(req.params.id)) return res.status(409).json({ error: 'approval_in_progress', message: 'Wait for this edit to finish entering Content Production before deleting it.' });
@@ -4163,6 +4226,11 @@ function setup(options) {
     if (project.sourceStorageObjectKey && storage && storage.configured && typeof storage.deleteKey === 'function') {
       storage.deleteKey(project.sourceStorageObjectKey).catch(function (error) {
         console.error('[editor-source] could not remove R2 archive for ' + project.id + ':', error.message);
+      });
+    }
+    if (storage && storage.configured && typeof storage.deleteEditorPreviews === 'function') {
+      storage.deleteEditorPreviews(project.id).catch(function (error) {
+        console.error('[editor-preview] could not remove R2 review copies for ' + project.id + ':', error.message);
       });
     }
     res.json({ ok: true });

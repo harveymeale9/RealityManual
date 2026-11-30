@@ -1341,8 +1341,8 @@
       ? ((project.renderSha256 || project.lastRenderAt || project.updatedAt || '') + '-preview-' + (project.renderPreviewVersion || 0))
       : (browserSafeSource ? project.updatedAt : project.sourceSha256 || project.updatedAt || '');
     var previewUrl = previewMode === 'final'
-      ? '/api/editor/' + encodeURIComponent(project.id) + '/render?inline=1&v=' + encodeURIComponent(previewVersion)
-      : '/api/editor/' + encodeURIComponent(project.id) + '/source?v=' + encodeURIComponent(previewVersion);
+      ? '/api/editor/' + encodeURIComponent(project.id) + '/render?inline=1&direct=1&v=' + encodeURIComponent(previewVersion)
+      : '/api/editor/' + encodeURIComponent(project.id) + '/source?direct=1&v=' + encodeURIComponent(previewVersion);
     var previewSeek = Math.max(0, Number(previewSeekTimes[project.id]) || 0);
     var framingReadiness = '<i class="ready">Orientation detected</i>';
     var retakeReadiness = '<i class="ready">Mistakes edited manually</i>';

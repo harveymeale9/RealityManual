@@ -59,6 +59,15 @@ test('R2 storage reports missing configuration without constructing a client', a
   await assert.rejects(storage.signedGetUrl('x', 60), /not configured/);
 });
 
+test('Editor review-copy keys are scoped and content-versioned', function () {
+  const storage = storageModule.setup({});
+  assert.equal(storage.editorPreviewKey('editor-1', 'source', '0123456789abcdef'),
+    'editor-previews/editor-1/source-v3-0123456789abcdef.mp4');
+  assert.throws(function () { storage.editorPreviewKey('../escape', 'source', '0123456789abcdef'); }, /Invalid Editor preview identity/);
+  assert.throws(function () { storage.editorPreviewKey('editor-1', 'original', '0123456789abcdef'); }, /Invalid Editor preview identity/);
+  assert.throws(function () { storage.editorPreviewKey('editor-1', 'source', 'bad'); }, /Invalid Editor preview identity/);
+});
+
 test('R2 JSON backups can be uploaded, read, listed and verified', async function () {
   const calls = [];
   const payload = { format: 'test', cards: [{ id: 'one' }] };
