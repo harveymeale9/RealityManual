@@ -67,7 +67,7 @@ body::before {
   content: '';
   position: fixed;
   inset: 0;
-  background: url('img/earth.webp?v=20261130-lightweight') no-repeat right -6% top -18%;
+  background: url('img/earth.png?v=20261130-original') no-repeat right -6% top -18%;
   background-size: 78% auto;
   opacity: 0.4;
   z-index: -1;
