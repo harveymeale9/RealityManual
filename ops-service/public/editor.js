@@ -437,7 +437,7 @@
     if (item.productionPieceId) return item.workflowWarning ? 'Sent · workflow warning' : 'Sent to Production';
     if (item.cloudQueueStatus === 'preparing') return 'R2 secured · entering Editor';
     if (item.cloudQueueStatus === 'error') return 'R2 secured · needs attention';
-    if (item.cloudQueueStatus === 'queued') return 'R2 secured · waiting for workspace';
+    if (item.cloudQueueStatus === 'queued') return 'R2 secured · queued for Editor';
     var manualRevision = activeManualRevision(item);
     if (manualRevision) return manualRevision.status === 'running' ? 'Updating manually' : 'Manual revision queued';
     if (item.oversizedSource && item.sourcePreparationStatus === 'queued') return 'Waiting to secure large recording';
@@ -1211,8 +1211,8 @@
       workspace.innerHTML = '<div class="editor-processing" role="status"><div class="editor-processing-icon' + (cloudFailed ? ' error' : '') + '">' + (cloudFailed ? '!' : '') + '</div>' +
         '<div class="eyebrow">Recording secured in Cloudflare R2</div><h2>' + esc(displayName(project)) + '</h2>' +
         '<p>' + (cloudFailed ? esc(project.cloudQueueError || 'This recording needs attention before it can enter the Editor.') :
-          project.cloudQueueStatus === 'preparing' ? 'Downloading and preparing the next editing master. The original is safe in R2.' :
-          'Waiting for enough local editing workspace. You can keep recording and uploading; the original is safe in R2 and this will enter the Editor automatically when space is available.') + '</p>' +
+          project.cloudQueueStatus === 'preparing' ? 'Preparing a compact editing copy from the original in R2. The original is safe while this runs.' :
+          'Queued for automatic Editor preparation after earlier recordings finish and safe workspace is available. The original is safe in R2; you do not need to upload it again.') + '</p>' +
         '<button type="button" class="editor-delete" id="editorDeleteCloud">Delete queued recording</button></div>';
       workspace.querySelector('#editorDeleteCloud').onclick = function () {
         if (!confirm('Permanently delete this R2-stored recording? This cannot be undone.')) return;
