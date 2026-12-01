@@ -146,6 +146,8 @@ export async function alertCheckoutErrors(env, now = new Date()) {
     LEFT JOIN orders o ON o.id=e.order_id
     WHERE e.event_name = 'checkout_form_error' AND e.verified_human = 1 AND e.created_at >= ?
       AND e.classification_reason IN (${placeholders})
+      AND NOT (e.classification_reason LIKE 'payment_uncertain%'
+        AND o.order_status IN ('PAYMENT_RECEIVED','FULFILLMENT_RETRY','BOOKVAULT_ACCEPTED','SHIPPED'))
     GROUP BY e.classification_reason,e.country,e.order_id ORDER BY count DESC`)
     .bind(since, ...ALERT_CODES).all();
   if (!(rows.results || []).length) return false;

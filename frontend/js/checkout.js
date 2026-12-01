@@ -410,6 +410,29 @@
     submitButton.textContent = 'Check order status above';
   }
 
+  async function reconcilePaymentBeforeWarning(confirmationUrl, orderId, reason) {
+    // Stripe may time out in this browser after its webhook has already
+    // confirmed payment. Check our own order record before telling a paid
+    // customer that their payment is uncertain.
+    submitButton.textContent = 'Checking payment status…';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/orders/${encodeURIComponent(orderId)}/status`, {
+          cache: 'no-store', signal: AbortSignal.timeout(8000),
+        });
+        if (response.ok) {
+          const order = await response.json();
+          if (['PAYMENT_RECEIVED', 'FULFILLMENT_RETRY', 'BOOKVAULT_ACCEPTED', 'SHIPPED'].includes(order.order_status)) {
+            window.location.assign(confirmationUrl);
+            return;
+          }
+        }
+      } catch { /* A failed status check must never authorize another charge. */ }
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    showPaymentUncertain(confirmationUrl, orderId, reason);
+  }
+
   function withTimeout(promise, milliseconds) {
     let timer;
     return Promise.race([
@@ -595,14 +618,14 @@
         confirmParams: { return_url: confirmationUrl },
       }), 35000));
     } catch (error) {
-      showPaymentUncertain(confirmationUrl, orderResponse.order_id,
+      await reconcilePaymentBeforeWarning(confirmationUrl, orderResponse.order_id,
         error?.message === 'payment_step_timeout' ? 'confirm_timeout' : 'confirm_exception');
       return;
     }
 
     if (confirmError) {
       if (!['card_error', 'validation_error'].includes(confirmError.type)) {
-        showPaymentUncertain(confirmationUrl, orderResponse.order_id, 'confirm_non_card_error');
+        await reconcilePaymentBeforeWarning(confirmationUrl, orderResponse.order_id, 'confirm_non_card_error');
         return;
       }
       showFormError(confirmError.message || 'Your payment could not be completed. Please try again.', 'payment_declined');

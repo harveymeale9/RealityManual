@@ -120,8 +120,29 @@ test('checkout diagnostics keep fixed failure stages and link uncertain payments
   try {
     assert.equal(await alertCheckoutErrors(env), true);
     assert.match(sent[0].text, /payment_config_error:config_request/);
-    assert.match(sent[0].text, /payment_uncertain:confirm_timeout/);
-    assert.match(sent[0].text, /order 12345678 · current status BOOKVAULT_ACCEPTED/);
+    assert.doesNotMatch(sent[0].text, /payment_uncertain:confirm_timeout/);
+    assert.doesNotMatch(sent[0].text, /order 12345678/);
     assert.doesNotMatch(sent[0].text, /Private Name|private@example\.test|Private Street|10001/);
   } finally { globalThis.fetch = originalFetch; sqlite.close(); }
+});
+
+test('a resolved payment timeout stays in analytics but does not send a blocking alert', async () => {
+  const { sqlite, env } = fixture();
+  const orderId = '12345678-1234-4234-8234-123456789abc';
+  sqlite.prepare(`INSERT INTO orders(id,customer_name,email,phone,country,street1,city,postal_code,
+    book_price_cents,shipping_price_cents,total_price_cents,order_status)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(orderId, 'Private Name', 'private@example.test', '555',
+    'AU', 'Private Street', 'Sydney', '2000', 6500, 3000, 9500, 'BOOKVAULT_ACCEPTED');
+  const request = new Request('https://api.example.test/api/analytics/event', {
+    method: 'POST', headers: { origin: 'https://realitymanual.com',
+      'user-agent': 'Mozilla/5.0', 'sec-fetch-site': 'same-site' },
+    body: JSON.stringify({ session_id: 'shopper-3', event_name: 'checkout_form_error',
+      page: '/checkout.html', country: 'AU', order_id: orderId,
+      error_code: 'payment_uncertain:confirm_timeout', human_verified: true,
+      human_verification: 'interaction' }),
+  });
+  assert.equal((await recordEvent(request, env)).status, 204);
+  assert.equal(await alertCheckoutErrors(env), false);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM analytics_events WHERE classification_reason='payment_uncertain:confirm_timeout'").get().n, 1);
+  sqlite.close();
 });
