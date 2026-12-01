@@ -7,7 +7,6 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
-const { pipeline } = require('stream/promises');
 const { maskCaption } = require('../public/lib/captionMask');
 
 const STORE_NAME = 'editorProjects';
@@ -2475,7 +2474,8 @@ function setup(options) {
     options = options || {};
     const masterOutputPath = options.masterOutputPath ? path.resolve(String(options.masterOutputPath)) : '';
     const master = !!masterOutputPath;
-    const renderSourcePath = options.sourceOverridePath ? path.resolve(String(options.sourceOverridePath)) : sourcePath(id);
+    const renderSourcePath = options.sourceOverrideUrl ||
+      (options.sourceOverridePath ? path.resolve(String(options.sourceOverridePath)) : sourcePath(id));
     const jobMap = master ? masterRenderJobs : renderJobs;
     if (jobMap.has(id)) return jobMap.get(id);
     let queuedProject = getProject(id);
@@ -4304,22 +4304,28 @@ function setup(options) {
         return renderProject(id, { masterOutputPath: outputPath, onProgress: onProgress,
           includeMusicTail: renderOptions.includeMusicTail === true });
       }
-      if (!storage || !storage.configured || typeof storage.readStream !== 'function') {
+      if (!storage || !storage.configured || typeof storage.signedGetUrl !== 'function' || typeof storage.headKey !== 'function') {
         throw new Error('The archived camera master is temporarily unavailable.');
       }
-      const restoredSourcePath = path.join(projectDir(id), 'production-source-restored');
-      await fs.promises.rm(restoredSourcePath, { force: true });
+      // The archived original may be larger than the VPS's entire free
+      // workspace. FFmpeg can seek an HTTPS R2 object directly, so never
+      // restore a second full local copy merely to render the final master.
+      const remote = await storage.headKey(project.sourceStorageObjectKey);
+      if (remote.sizeBytes !== Number(project.sourceStorageSizeBytes)) {
+        throw new Error('The archived camera master failed size verification.');
+      }
+      const sourceUrl = await storage.signedGetUrl(project.sourceStorageObjectKey, 24 * 60 * 60);
       try {
-        const remote = await storage.readStream(project.sourceStorageObjectKey);
-        await pipeline(remote.body, fs.createWriteStream(restoredSourcePath, { flags: 'wx' }));
         return await renderProject(id, {
           masterOutputPath: outputPath,
-          sourceOverridePath: restoredSourcePath,
+          sourceOverrideUrl: sourceUrl,
           onProgress: onProgress,
           includeMusicTail: renderOptions.includeMusicTail === true
         });
-      } finally {
-        fs.rm(restoredSourcePath, { force: true }, function () {});
+      } catch (error) {
+        // FFmpeg may echo its input URL on failure. Never persist an R2
+        // bearer URL in the piece error field or service logs.
+        throw new Error(String(error.message || error).replaceAll(sourceUrl, '[archived camera master]'));
       }
     },
     markManualRevisionRunningByVoiceMessage: markManualRevisionRunningByVoiceMessage,
