@@ -29,6 +29,9 @@ const EDITOR_UPLOAD_CHUNK_BYTES = 16 * 1024 * 1024;
 const EDITOR_UPLOAD_SESSION_TTL_MS = 6 * 60 * 60 * 1000;
 const EDIT_RENDER_DEBOUNCE_MS = 2500;
 const EDITOR_DISK_RESERVE_BYTES = 2 * 1024 * 1024 * 1024;
+// R2 originals can be much larger than their H.264 editing masters. Cap the
+// remote transcode output so a malformed/high-bitrate source cannot fill disk.
+const CLOUD_EDITING_MASTER_LIMIT_BYTES = 6 * 1024 * 1024 * 1024;
 const PAGE_ZOOM_SECONDS = 3;
 const HORIZONTAL_OPENING_ZOOM_SECONDS = 5;
 const PAGE_CHANGE_CUT_SECONDS = 3;
@@ -1968,13 +1971,14 @@ function setup(options) {
     if (!await browserPreviewIsValid(outputPath, expectedDuration)) throw new Error('The scrub-optimized browser preview failed verification.');
   }
 
-  async function buildEditingMaster(inputPath, outputPath, expectedDuration) {
+  async function buildEditingMaster(inputPath, outputPath, expectedDuration, maxOutputBytes) {
     await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-filter_threads', String(EDITOR_FFMPEG_THREADS),
       '-autorotate', '1', '-i', inputPath, '-map', '0:v:0', '-map', '0:a:0', '-vf',
       "scale=w='if(gte(iw,ih),trunc(min(1920,iw)/2)*2,-2)':h='if(gte(iw,ih),-2,trunc(min(1920,ih)/2)*2)',fps=30",
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
       '-threads', String(EDITOR_FFMPEG_THREADS), '-g', '60', '-keyint_min', '30', '-sc_threshold', '0',
-      '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', outputPath], 'oversized source editing master');
+      '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart',
+      ...(maxOutputBytes ? ['-fs', String(maxOutputBytes)] : []), '-f', 'mp4', outputPath], 'oversized source editing master');
     const media = await probe(outputPath);
     const durationValid = Math.abs(media.duration - Number(expectedDuration)) <= renderDurationTolerance(expectedDuration) &&
       Math.abs(media.videoDuration - Number(expectedDuration)) <= renderDurationTolerance(expectedDuration);
@@ -3168,6 +3172,7 @@ function setup(options) {
       const media = await probe(sourcePath(id));
       if (!media.duration || !media.width || !media.height || !media.hasAudio) throw new Error('The recording must contain playable video and audio.');
       const now = new Date().toISOString();
+      const preparedCloudSource = req.cloudIntakePrepared || null;
       const oversizedSource = !!req.cloudIntake || req.file.size > OVERSIZED_SOURCE_BYTES;
       const project = saveProject({
         id: id,
@@ -3175,25 +3180,27 @@ function setup(options) {
         fileName: String(req.file.originalname || 'recording.mp4').slice(0, 255),
         mimeType: normalizedVideoMimeType(req.file.originalname, req.file.mimetype),
         sizeBytes: req.file.size,
-        originalSizeBytes: req.file.size,
+        originalSizeBytes: preparedCloudSource ? req.cloudIntake.sizeBytes : req.file.size,
         sourceSha256: sourceSha256,
         oversizedSource: oversizedSource,
-        sourcePreparationStatus: oversizedSource ? 'queued' : 'not_required',
+        sourcePreparationStatus: preparedCloudSource ? 'ready' : oversizedSource ? 'queued' : 'not_required',
         sourcePreparationError: '',
         sourceStorageProvider: req.cloudIntake ? 'cloudflare_r2' : '',
         sourceStorageObjectKey: req.cloudIntake ? req.cloudIntake.key : '',
         sourceStorageSizeBytes: req.cloudIntake ? req.cloudIntake.sizeBytes : 0,
         sourceStorageEtag: req.cloudIntake ? req.cloudIntake.etag : '',
         sourceStoredAt: req.cloudIntake ? req.cloudIntake.storedAt : '',
-        sourcePreparedAt: '',
+        sourcePreparedAt: preparedCloudSource ? now : '',
         duration: media.duration,
         width: media.width,
         height: media.height,
+        originalWidth: preparedCloudSource ? preparedCloudSource.width : undefined,
+        originalHeight: preparedCloudSource ? preparedCloudSource.height : undefined,
         videoCodec: media.videoCodec,
         audioCodec: media.audioCodec,
         sourceRotation: media.rotation,
-        browserPreviewRequired: browserPreviewNeeded(req.file.originalname, media),
-        browserPreviewStatus: browserPreviewNeeded(req.file.originalname, media) ? 'pending' : 'not_required',
+        browserPreviewRequired: preparedCloudSource ? false : browserPreviewNeeded(req.file.originalname, media),
+        browserPreviewStatus: preparedCloudSource ? 'not_required' : browserPreviewNeeded(req.file.originalname, media) ? 'pending' : 'not_required',
         browserPreviewProgress: 0,
         browserPreviewError: '',
         browserPreviewVersion: 0,
@@ -3260,7 +3267,8 @@ function setup(options) {
       sourceClaim.settle(id);
       res.status(202).json(Object.assign({}, project, { videoPiece: videoPiece }));
       setImmediate(function () {
-        if (oversizedSource) prepareOversizedSource(id);
+        if (preparedCloudSource) transcribeProject(id);
+        else if (oversizedSource) prepareOversizedSource(id);
         else { transcribeProject(id); generateBrowserPreview(id); }
       });
     } catch (err) {
@@ -3289,26 +3297,54 @@ function setup(options) {
         }
         if (intake.cloudQueueStatus === 'error') continue;
         const projects = listStmt.all(STORE_NAME).map(function (row) { try { return JSON.parse(row.data); } catch (error) { return null; } }).filter(Boolean);
-        const needed = requiredEditorCapacity(intake.sizeBytes, false);
-        if (availableDiskBytes() < needed + outstandingEditorCapacity(projects) + uploadCapacityReservations.total()) break;
+        const localNeeded = requiredEditorCapacity(intake.sizeBytes, false);
+        const remoteNeeded = requiredEditorCapacity(CLOUD_EDITING_MASTER_LIMIT_BYTES, false);
+        const committed = outstandingEditorCapacity(projects) + uploadCapacityReservations.total();
+        const useRemoteMaster = availableDiskBytes() < localNeeded + committed &&
+          typeof storage.signedGetUrl === 'function' && typeof storage.headKey === 'function';
+        const needed = useRemoteMaster ? remoteNeeded : localNeeded;
+        if (availableDiskBytes() < needed + committed) break;
         const reservation = uploadCapacityReservations.reserve(needed);
         const temporary = path.join(tempDir, 'editor-cloud-' + intake.id);
         cloudIntakeActiveId = intake.id;
+        let signedSourceUrl = '';
         try {
           intake.cloudQueueStatus = 'preparing';
           intake.cloudQueueError = '';
           saveCloudRecord(CLOUD_INTAKE_STORE, intake);
           await fs.promises.rm(temporary, { force: true });
-          const downloaded = await storage.downloadKey(intake.key, temporary, {
-            minimumFreeBytes: requiredEditorCapacity(intake.sizeBytes, true) + outstandingEditorCapacity(projects)
-          });
-          if (downloaded.sizeBytes !== intake.sizeBytes) throw new Error('R2 recording size changed during retrieval.');
+          let storedBytes;
+          let preparedSource = null;
+          if (useRemoteMaster) {
+            // Read the verified R2 original directly with HTTP range requests.
+            // Only the bounded editing master occupies VPS disk; the original
+            // remains private and durable in R2 throughout the encode.
+            const remote = await storage.headKey(intake.key);
+            if (remote.sizeBytes !== intake.sizeBytes) throw new Error('R2 recording size changed before preparation.');
+            signedSourceUrl = await storage.signedGetUrl(intake.key, 24 * 60 * 60);
+            const originalMedia = await probe(signedSourceUrl);
+            if (!originalMedia.duration || !originalMedia.width || !originalMedia.height || !originalMedia.hasAudio) {
+              const invalid = new Error('The R2 original does not contain playable video and audio.');
+              invalid.permanent = true;
+              throw invalid;
+            }
+            await buildEditingMaster(signedSourceUrl, temporary, originalMedia.duration, CLOUD_EDITING_MASTER_LIMIT_BYTES);
+            storedBytes = fs.statSync(temporary).size;
+            preparedSource = { width: originalMedia.width, height: originalMedia.height };
+          } else {
+            const downloaded = await storage.downloadKey(intake.key, temporary, {
+              minimumFreeBytes: requiredEditorCapacity(intake.sizeBytes, true) + outstandingEditorCapacity(projects)
+            });
+            if (downloaded.sizeBytes !== intake.sizeBytes) throw new Error('R2 recording size changed during retrieval.');
+            storedBytes = downloaded.sizeBytes;
+          }
           uploadCapacityReservations.release(reservation);
           const outcome = await new Promise(function (resolve, reject) {
             const response = { status: function (code) { this.code = code; return this; }, json: function (body) { resolve({ code: this.code || 200, body: body }); } };
             acceptStoredEditorUpload({
-              file: { path: temporary, size: downloaded.sizeBytes, originalname: intake.fileName, mimetype: intake.mimeType },
-              body: { name: intake.name }, desktopUploaderDeviceId: intake.desktopUploaderDeviceId || '', cloudIntake: intake
+              file: { path: temporary, size: storedBytes, originalname: intake.fileName, mimetype: intake.mimeType },
+              body: { name: intake.name }, desktopUploaderDeviceId: intake.desktopUploaderDeviceId || '',
+              cloudIntake: intake, cloudIntakePrepared: preparedSource
             }, response).catch(reject);
           });
           if (outcome.code !== 202) {
@@ -3317,7 +3353,7 @@ function setup(options) {
             throw failure;
           }
           delStmt.run(CLOUD_INTAKE_STORE, intake.id);
-          await prepareOversizedSource(intake.id);
+          if (!preparedSource) await prepareOversizedSource(intake.id);
         } catch (error) {
           uploadCapacityReservations.release(reservation);
           await fs.promises.rm(temporary, { force: true }).catch(function () {});
@@ -3326,10 +3362,11 @@ function setup(options) {
           const current = readCloudRecord(CLOUD_INTAKE_STORE, intake.id);
           if (current) {
             current.cloudQueueStatus = error.permanent ? 'error' : 'queued';
-            current.cloudQueueError = String(error.message || error).slice(0, 300);
+            current.cloudQueueError = String(error.message || error).replaceAll(signedSourceUrl || '\u0000', '[R2 source]').slice(0, 300);
             saveCloudRecord(CLOUD_INTAKE_STORE, current);
           }
-          console.warn('Cloud Editor intake deferred:', intake.id, String(error.message || error).slice(0, 200));
+          console.warn('Cloud Editor intake deferred:', intake.id,
+            String(error.message || error).replaceAll(signedSourceUrl || '\u0000', '[R2 source]').slice(0, 200));
           break;
         } finally { cloudIntakeActiveId = ''; }
       }

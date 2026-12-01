@@ -2017,6 +2017,62 @@ test('R2 intake keeps a completed recording queued without consuming VPS disk', 
   await new Promise(function (resolve) { setTimeout(resolve, 100); });
 });
 
+test('R2 intake prepares a compact editing master without downloading a large original', { timeout: 30000 }, async function (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-editor-remote-master-'));
+  const camera = path.join(dir, 'take.mp4');
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=320x180:d=1:r=12',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', camera]);
+  const mediaBytes = fs.statSync(camera).size;
+  const originalBytes = 16 * 1024 * 1024 * 1024;
+  const mediaServer = http.createServer(function (req, res) {
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    const start = range ? Number(range[1]) : 0;
+    const end = range && range[2] ? Math.min(Number(range[2]), mediaBytes - 1) : mediaBytes - 1;
+    res.writeHead(range ? 206 : 200, {
+      'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
+      'Content-Length': end - start + 1,
+      ...(range ? { 'Content-Range': `bytes ${start}-${end}/${mediaBytes}` } : {})
+    });
+    fs.createReadStream(camera, { start, end }).pipe(res);
+  });
+  await new Promise(function (resolve) { mediaServer.listen(0, '127.0.0.1', resolve); });
+  const db = new Database(path.join(dir, 'test.sqlite'));
+  db.exec('CREATE TABLE records (store_name TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (store_name, id))');
+  const id = crypto.randomUUID();
+  const key = 'editor-sources/' + id + '/original.mp4';
+  let downloaded = false;
+  const storage = {
+    configured: true,
+    headKey: async function () { return { sizeBytes: originalBytes }; },
+    signedGetUrl: async function () { return 'http://127.0.0.1:' + mediaServer.address().port + '/take.mp4'; },
+    downloadKey: async function () { downloaded = true; throw new Error('Full original must not be downloaded.'); },
+    uploadEditorSource: async function () { throw new Error('Original is already archived.'); }
+  };
+  const service = editor.setup({ db, dataDir: dir, storage,
+    availableDiskBytes: function () { return 16 * 1024 * 1024 * 1024; },
+    transcribeDetailed: async function () { return { text: '', words: [] }; } });
+  t.after(function () { mediaServer.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO records(store_name,id,data,updated_at) VALUES(?,?,?,?)').run('editorCloudIntake', id,
+    JSON.stringify({ id, name: 'Large camera take', fileName: 'take.mp4', mimeType: 'video/mp4',
+      sizeBytes: originalBytes, key, etag: 'verified', storedAt: now, createdAt: now, cloudQueueStatus: 'queued' }), now);
+  await service.processCloudIntake();
+  assert.equal(downloaded, false);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM records WHERE store_name='editorCloudIntake'").get().n, 0);
+  const project = JSON.parse(db.prepare("SELECT data FROM records WHERE store_name='editorProjects' AND id=?").get(id).data);
+  assert.equal(project.sourcePreparationStatus, 'ready');
+  assert.equal(project.originalSizeBytes, originalBytes);
+  assert.equal(project.sourceStorageObjectKey, key);
+  assert.equal(project.browserPreviewRequired, false);
+  assert.ok(project.sizeBytes < originalBytes);
+  assert.ok(fs.existsSync(path.join(dir, 'editor', id, 'source')));
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const current = JSON.parse(db.prepare("SELECT data FROM records WHERE store_name='editorProjects' AND id=?").get(id).data);
+    if (current.transcriptionStatus === 'error') break;
+    await new Promise(function (resolve) { setTimeout(resolve, 20); });
+  }
+});
+
 test('chunked Editor upload crosses proxy-sized files with accurate idempotent assembly', { timeout: 20000 }, async function (t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-editor-chunks-'));
   const source = path.join(dir, 'large-camera.mp4');
