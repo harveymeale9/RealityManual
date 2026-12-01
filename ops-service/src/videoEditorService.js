@@ -2698,10 +2698,18 @@ function setup(options) {
       readyClips.forEach(function (clip) { ffmpegInputs.push('-i', insertedClipPath(id, clip.id)); });
       if (audioCrossfadeSeconds) ffmpegInputs.push('-i', crossfadedAudioPath);
       else if (roomTone) ffmpegInputs.push('-stream_loop', '-1', '-i', roomTonePath);
+      // The Production pipeline briefly holds both this picture master and
+      // the final audio-mixed copy. An unconstrained CRF-18 camera render can
+      // exceed the free workspace twice over, even after the R2 original is
+      // streamed instead of restored. Keep native resolution and a generous
+      // platform-quality VBV ceiling while bounding that temporary footprint.
+      const masterRateCap = master ? (Math.max(renderShape.width, renderShape.height) > 1920 ? '28M' : '16M') : '';
+      const masterBuffer = master ? (masterRateCap === '28M' ? '56M' : '32M') : '';
       await withFilterGraphFile(projectDir(id), filters.join(';'), function (scriptPath) {
         return runWithProgress('ffmpeg', ffmpegInputs.concat(['-filter_complex_script', scriptPath,
         '-map', playbackSpeed === 1 ? '[outv]' : '[spedv]', '-map', audioCrossfadeSeconds ? (1 + readyClips.length) + ':a:0' : (playbackSpeed === 1 ? '[' + finalAudioLabel + ']' : '[speda]'), '-c:v', 'libx264',
         '-preset', master ? 'veryfast' : 'ultrafast', '-crf', master ? '18' : '30',
+        ...(master ? ['-maxrate', masterRateCap, '-bufsize', masterBuffer] : []),
         '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', master ? '192k' : '96k',
         '-threads', String(EDITOR_FFMPEG_THREADS),
         '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', outputPath]), master ? 'production master render' : 'editor decision preview', function (encodedSeconds) {
