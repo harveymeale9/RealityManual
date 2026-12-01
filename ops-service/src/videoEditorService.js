@@ -328,6 +328,16 @@ function runWithProgress(command, args, label, onProgress) {
   });
 }
 
+// A transcript-heavy edit can produce a filter graph larger than the OS's
+// per-argument spawn limit. FFmpeg accepts the same graph from a file, so keep
+// the command small without altering any cut or filter semantics.
+async function withFilterGraphFile(directory, graph, execute) {
+  const scriptPath = path.join(directory, 'filter-graph-' + crypto.randomUUID() + '.txt');
+  fs.writeFileSync(scriptPath, graph);
+  try { return await execute(scriptPath); }
+  finally { fs.rmSync(scriptPath, { force: true }); }
+}
+
 function clipTimestampSeconds(value) {
   const parts = String(value || '').trim().split(':').map(Number);
   if (!parts.length || parts.some(function (part) { return !Number.isFinite(part) || part < 0; }) || parts.length > 3) return NaN;
@@ -2570,8 +2580,10 @@ function setup(options) {
         if (playbackSpeed !== 1) {
           audioFilters.push('[' + finalLabel + ']atempo=' + playbackSpeed.toFixed(6) + '[finala]');
         } else audioFilters.push('[' + finalLabel + ']anull[finala]');
-        await run('ffmpeg', audioInputs.concat(['-filter_complex', audioFilters.join(';'),
-          '-map', '[finala]', '-vn', '-c:a', 'pcm_s16le', crossfadedAudioPath]), 'crossfaded Editor audio');
+        await withFilterGraphFile(projectDir(id), audioFilters.join(';'), function (scriptPath) {
+          return run('ffmpeg', audioInputs.concat(['-filter_complex_script', scriptPath,
+            '-map', '[finala]', '-vn', '-c:a', 'pcm_s16le', crossfadedAudioPath]), 'crossfaded Editor audio');
+        });
       }
       const clipAudioBalance = new Map();
       let mainVoiceLufs = null;
@@ -2686,7 +2698,8 @@ function setup(options) {
       readyClips.forEach(function (clip) { ffmpegInputs.push('-i', insertedClipPath(id, clip.id)); });
       if (audioCrossfadeSeconds) ffmpegInputs.push('-i', crossfadedAudioPath);
       else if (roomTone) ffmpegInputs.push('-stream_loop', '-1', '-i', roomTonePath);
-      await runWithProgress('ffmpeg', ffmpegInputs.concat(['-filter_complex', filters.join(';'),
+      await withFilterGraphFile(projectDir(id), filters.join(';'), function (scriptPath) {
+        return runWithProgress('ffmpeg', ffmpegInputs.concat(['-filter_complex_script', scriptPath,
         '-map', playbackSpeed === 1 ? '[outv]' : '[spedv]', '-map', audioCrossfadeSeconds ? (1 + readyClips.length) + ':a:0' : (playbackSpeed === 1 ? '[' + finalAudioLabel + ']' : '[speda]'), '-c:v', 'libx264',
         '-preset', master ? 'veryfast' : 'ultrafast', '-crf', master ? '18' : '30',
         '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', master ? '192k' : '96k',
@@ -2700,6 +2713,7 @@ function setup(options) {
           const current = getProject(id);
           if (current && current.renderStatus === 'running') { current.renderProgress = percent; saveProject(current); }
         }
+        });
       });
       project = getProject(id);
       if (!project) return;
