@@ -1882,6 +1882,9 @@
     }
 
     function isPmAlert(kind) { return kind === 'mail_alert' || kind === 'publish_alert'; }
+    function isAutomaticContinuation(row) {
+      return row && row.mode === 'execute' && /^\[Automatic continuation\s*[—-]/.test(row.transcript || '');
+    }
     function updateAlertCount(count) {
       count = Number(count) || 0;
       alertBadge.textContent = count > 99 ? '99+' : String(count);
@@ -2135,7 +2138,7 @@
         num.textContent = (idx + 1) + '/' + inflight.length;
         var textEl = document.createElement('span');
         textEl.className = 'pm-queue-text';
-        textEl.textContent = agentName(row.agent) + ': ' + (row.early_ack || row.transcript);
+        textEl.textContent = isAutomaticContinuation(row) ? 'Background check' : agentName(row.agent) + ': ' + (row.early_ack || row.transcript);
         var copy = document.createElement('span');
         copy.className = 'pm-queue-copy';
         copy.appendChild(textEl);
@@ -2164,7 +2167,7 @@
           mark.textContent = row.status === 'done' ? '✓' : '✕';
           var textEl = document.createElement('span');
           textEl.className = 'pm-queue-text';
-          textEl.textContent = agentName(row.agent) + ': ' + (row.early_ack || row.transcript);
+          textEl.textContent = isAutomaticContinuation(row) ? 'Background check' : agentName(row.agent) + ': ' + (row.early_ack || row.transcript);
           item.appendChild(mark);
           item.appendChild(textEl);
           queueListEl.appendChild(item);
@@ -2277,8 +2280,8 @@
     var lastAlertRefresh = 0;
 
     pmSync = Voice.syncThread({
-      onNewMessage: function (row) { if (!isPmAlert(row.notification_kind)) addMessage('user', row.transcript, row.id, row.attachments, row.reply_to_snippet); },
-      onPending: function (row) { if (!isPmAlert(row.notification_kind)) addTyping(row.id, row.agent); },
+      onNewMessage: function (row) { if (!isPmAlert(row.notification_kind) && !isAutomaticContinuation(row)) addMessage('user', row.transcript, row.id, row.attachments, row.reply_to_snippet); },
+      onPending: function (row) { if (!isPmAlert(row.notification_kind) && !isAutomaticContinuation(row)) addTyping(row.id, row.agent); },
       onEarlyAck: function (row) {
         // Swap the generic "Codex is working on it…" placeholder for Codex's own
         // real, contextual first line the moment it's available.
@@ -2294,14 +2297,14 @@
         var typingEl = thread.querySelector('.pm-typing[data-msg-id="' + row.id + '"]');
         var replyText = row.reply_text || '';
         var newlyArrived = pastFirstTick;
-        addAssistantMessage(replyText, row.transcript, row.id, typingEl, row.agent,
+        addAssistantMessage(replyText, isAutomaticContinuation(row) ? null : row.transcript, row.id, typingEl, row.agent,
           row.notification_kind, !!row.notification_unread, row.replyAttachments);
         if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
         if (newlyArrived && Voice.isActiveHere()) Voice.playPing();
       },
       onError: function (row) {
         var typingEl = thread.querySelector('.pm-typing[data-msg-id="' + row.id + '"]');
-        addMessage('error', row.error_message || 'Something went wrong.', row.id, null, row.transcript, typingEl);
+        if (!isAutomaticContinuation(row)) addMessage('error', row.error_message || 'Something went wrong.', row.id, null, row.transcript, typingEl);
         if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
         if (pastFirstTick && Voice.isActiveHere()) Voice.playPing();
       },
@@ -2312,7 +2315,7 @@
       onUpdate: function (row) {
         var existing = thread.querySelector('.pm-msg-assistant[data-msg-id="' + row.id + '"]');
         if (!existing) return;
-        addAssistantMessage(row.reply_text || '', isPmAlert(row.notification_kind) ? null : row.transcript,
+        addAssistantMessage(row.reply_text || '', isPmAlert(row.notification_kind) || isAutomaticContinuation(row) ? null : row.transcript,
           row.id, existing, row.agent, row.notification_kind, !!row.notification_unread, row.replyAttachments);
         if (existing) existing.remove();
         if (isPmAlert(row.notification_kind)) {
