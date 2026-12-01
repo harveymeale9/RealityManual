@@ -1,7 +1,6 @@
-import { sendEmail } from './mail.js';
-
 const CHECKOUT_ERROR_CODES = new Set([
   'field_validation', 'shipping_quote_rejected', 'shipping_quote_failed',
+  'shipping_quote_failed:server', 'shipping_quote_failed:timeout', 'shipping_quote_failed:network',
   'shipping_quote_missing', 'checkout_quote_changed', 'checkout_rejected',
   'checkout_server_error', 'checkout_unavailable', 'payment_config_error',
   'payment_element_timeout', 'payment_element_error', 'payment_declined', 'payment_uncertain',
@@ -12,8 +11,6 @@ const CHECKOUT_ERROR_CODES = new Set([
   'payment_uncertain:confirm_non_card_error',
 ]);
 const QUOTE_STATE_CODES = new Set(['needs_postcode', 'requested', 'stale_retry', 'applied', 'failed']);
-const ALERT_CODES = ['shipping_quote_failed', 'shipping_quote_missing', 'checkout_server_error',
-  ...[...CHECKOUT_ERROR_CODES].filter((code) => code.startsWith('payment_config_error') || code.startsWith('payment_uncertain'))];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EVENTS = new Set([
   'human_verified', 'page_view', 'utm_landing', 'landing_page_view', 'purchase_cta_clicked',
@@ -132,49 +129,6 @@ export async function getSummary(env, now = new Date()) {
     excluded_unverified_events: 0,
     visitor_definition: 'A verified browser visit after real interaction or seven visible seconds. Individual event rows are reduced to anonymous daily totals; different browsers or days may represent the same person.',
   });
-}
-
-// A browser's visible blocking errors must not be invisible merely because
-// the API itself returned 200. Send one owner alert per hour when a verified
-// checkout reaches a shipping/server blocker. No field values are retained.
-export async function alertCheckoutErrors(env, now = new Date()) {
-  const since = new Date(now.getTime() - 10 * 60000).toISOString();
-  const placeholders = ALERT_CODES.map(() => '?').join(',');
-  const rows = await env.DB.prepare(`SELECT e.classification_reason AS code,e.country,e.order_id,
-    MAX(o.order_status) AS order_status,COUNT(*) AS count,
-    COUNT(DISTINCT e.session_id) AS shoppers FROM analytics_events e
-    LEFT JOIN orders o ON o.id=e.order_id
-    WHERE e.event_name = 'checkout_form_error' AND e.verified_human = 1 AND e.created_at >= ?
-      AND e.classification_reason IN (${placeholders})
-      AND NOT (e.classification_reason LIKE 'payment_uncertain%'
-        AND o.order_status IN ('PAYMENT_RECEIVED','FULFILLMENT_RETRY','BOOKVAULT_ACCEPTED','SHIPPED'))
-    GROUP BY e.classification_reason,e.country,e.order_id ORDER BY count DESC`)
-    .bind(since, ...ALERT_CODES).all();
-  if (!(rows.results || []).length) return false;
-  const hourAgo = new Date(now.getTime() - 3600000).toISOString();
-  const recentAlert = await env.DB.prepare(`SELECT 1 AS sent FROM error_logs
-    WHERE service='checkout_monitor' AND error_type='checkout_form_alert_sent' AND created_at >= ? LIMIT 1`)
-    .bind(hourAgo).first();
-  if (recentAlert) return false;
-  const details = rows.results.map((row) =>
-    `${row.code} · ${row.country || 'unknown country'} · ${row.shoppers} shopper(s), ${row.count} event(s)` +
-    (row.order_id ? ` · order ${row.order_id.slice(0, 8)} · current status ${row.order_status || 'not found'}` : '')).join('\n');
-  const text = `A shopper encountered a blocking checkout error in the past 10 minutes.\n\n${details}\n\nCheck the live checkout, shipping quote endpoint and production D1 analytics/error logs. No payment should be retried from this alert.`;
-  try {
-    await sendEmail(env, {
-      to: env.ORDER_ALERT_EMAIL || 'harveymeale9@gmail.com',
-      subject: 'Checkout form blocked — investigate',
-      text,
-      html: `<p>A shopper encountered a blocking checkout error in the past 10 minutes.</p><pre>${details}</pre><p>Check checkout, shipping quotes and production logs. Do not retry a payment from this alert.</p>`,
-      idempotencyKey: `checkout-form-alert-${now.toISOString().slice(0, 13)}`,
-    });
-    await env.DB.prepare(`INSERT INTO error_logs(id,service,error_type,error_message) VALUES(?,?,?,?)`)
-      .bind(crypto.randomUUID(), 'checkout_monitor', 'checkout_form_alert_sent', details.slice(0, 1000)).run();
-    return true;
-  } catch (error) {
-    console.error('Checkout form alert failed:', error);
-    return false;
-  }
 }
 
 // D1 batch is atomic. Never delete raw events before every aggregate upsert

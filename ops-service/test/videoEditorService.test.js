@@ -712,7 +712,7 @@ test('Editor UI batches transcript cuts behind one explicit preview rebuild', fu
   assert.match(source, /Adjusted automatic timeline cut/);
   assert.match(source, /Cut edge moved/);
   assert.match(page, /lib\/captionMask\.js\?v=20261015-mask-swears/);
-  assert.match(page, /editor\.js\?v=20261130-r2-playback/);
+  assert.match(page, /editor\.js\?v=20261201-r2-intake/);
   assert.match(source, /Transcription needs attention/);
   assert.match(source, /id="editorDeleteFailed">Delete recording/);
   assert.match(source, /workspace\.querySelector\('#editorDeleteFailed'\)\.onclick = function \(\) \{ deleteCurrentRecording\(this\); \}/);

@@ -29,7 +29,7 @@ test('PII-free in-memory Worker snapshot supports existing sales and website rep
     assert.equal(reporting.getOrdersHealth(db).summary.awaiting_bookvault, 1);
     assert.equal(reporting.getWebsiteTraffic(db).last_7_days, 0);
     assert.equal(reporting.getWebsiteAnalyticsSummary(db).today.page_views, 0);
-    assert.equal(reporting.getPeriodReport(db, '2026-11-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z').sales.paid_orders, 1);
+    assert.equal(reporting.getPeriodReport(db, '2026-11-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z').sales.paid_orders, 1);
     assert.equal(db.prepare('PRAGMA database_list').all()[0].file, '');
   } finally { db.close(); }
 });

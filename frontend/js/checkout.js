@@ -338,8 +338,11 @@
       summaryTotal.textContent = '-';
       quantityWarningBanner.hidden = true;
       voucherDiscountRow.hidden = true;
-      showFormError(err.message || 'We could not calculate shipping for that address. Please check the country and postal code.',
-        quoteStatus && quoteStatus < 500 ? 'shipping_quote_rejected' : 'shipping_quote_failed');
+      const quoteErrorCode = quoteStatus && quoteStatus < 500 ? 'shipping_quote_rejected' :
+        quoteStatus ? 'shipping_quote_failed:server' :
+        (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'shipping_quote_failed:timeout' :
+        'shipping_quote_failed:network';
+      showFormError(err.message || 'We could not calculate shipping for that address. Please check the country and postal code.', quoteErrorCode);
     }
   }
 

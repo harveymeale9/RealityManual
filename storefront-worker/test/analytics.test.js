@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { aggregateCompletedDays, alertCheckoutErrors, getSummary, recordEvent } from '../src/analytics.js';
+import { aggregateCompletedDays, getSummary, recordEvent } from '../src/analytics.js';
 
 function fixture() {
   const sqlite = new DatabaseSync(':memory:');
@@ -51,7 +51,7 @@ test('only verified site browser events enter analytics, then roll into anonymou
   sqlite.close();
 });
 
-test('checkout form errors retain only a safe code/country and trigger a deduplicated owner alert', async () => {
+test('checkout form errors retain only a safe code/country for private investigation', async () => {
   const { sqlite, env } = fixture();
   const event = {
     session_id: 'shopper-1', event_name: 'checkout_form_error', page: '/checkout.html',
@@ -73,21 +73,8 @@ test('checkout form errors retain only a safe code/country and trigger a dedupli
   const summary = await (await getSummary(env)).json();
   assert.equal(summary.checkout_errors_24h[0].count, 1);
   assert.equal(summary.checkout_quote_states_24h[0].state, 'stale_retry');
-  env.RESEND_API_KEY = 'test-key';
-  env.RESEND_FROM_EMAIL = 'orders@example.test';
-  const originalFetch = globalThis.fetch;
-  const sent = [];
-  globalThis.fetch = async (_url, options) => {
-    sent.push(JSON.parse(options.body));
-    return Response.json({ id: 'message-1' });
-  };
-  try {
-    assert.equal(await alertCheckoutErrors(env), true);
-    assert.equal(await alertCheckoutErrors(env), false);
-    assert.equal(sent.length, 1);
-    assert.match(sent[0].text, /shipping_quote_missing/);
-    assert.doesNotMatch(sent[0].text, /must-not-be-stored|2000/);
-  } finally { globalThis.fetch = originalFetch; sqlite.close(); }
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM error_logs WHERE service='checkout_monitor'").get().n, 0);
+  sqlite.close();
 });
 
 test('checkout diagnostics keep fixed failure stages and link uncertain payments to current order status', async () => {
@@ -109,21 +96,8 @@ test('checkout diagnostics keep fixed failure stages and link uncertain payments
   const stored = sqlite.prepare("SELECT classification_reason,order_id FROM analytics_events WHERE classification_reason LIKE 'payment_uncertain:%'").get();
   assert.equal(stored.classification_reason, 'payment_uncertain:confirm_timeout');
   assert.equal(stored.order_id, orderId);
-  env.RESEND_API_KEY = 'test-key';
-  env.RESEND_FROM_EMAIL = 'orders@example.test';
-  const originalFetch = globalThis.fetch;
-  const sent = [];
-  globalThis.fetch = async (_url, options) => {
-    sent.push(JSON.parse(options.body));
-    return Response.json({ id: 'message-2' });
-  };
-  try {
-    assert.equal(await alertCheckoutErrors(env), true);
-    assert.match(sent[0].text, /payment_config_error:config_request/);
-    assert.doesNotMatch(sent[0].text, /payment_uncertain:confirm_timeout/);
-    assert.doesNotMatch(sent[0].text, /order 12345678/);
-    assert.doesNotMatch(sent[0].text, /Private Name|private@example\.test|Private Street|10001/);
-  } finally { globalThis.fetch = originalFetch; sqlite.close(); }
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM analytics_events WHERE classification_reason='payment_config_error:config_request'").get().n, 1);
+  sqlite.close();
 });
 
 test('a resolved payment timeout stays in analytics but does not send a blocking alert', async () => {
@@ -142,7 +116,6 @@ test('a resolved payment timeout stays in analytics but does not send a blocking
       human_verification: 'interaction' }),
   });
   assert.equal((await recordEvent(request, env)).status, 204);
-  assert.equal(await alertCheckoutErrors(env), false);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM analytics_events WHERE classification_reason='payment_uncertain:confirm_timeout'").get().n, 1);
   sqlite.close();
 });

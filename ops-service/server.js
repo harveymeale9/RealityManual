@@ -31,6 +31,7 @@ const salesVideoTitles = require('./src/salesVideoTitles');
 const websiteHealthMonitor = require('./src/websiteHealthMonitor');
 const weeklyReportService = require('./src/weeklyReportService');
 const weeklyShippingAuditSchedule = require('./src/weeklyShippingAuditSchedule');
+const checkoutIncidentMonitor = require('./src/checkoutIncidentMonitor');
 const diskMonitorService = require('./src/diskMonitorService');
 const youtubePublicationAudit = require('./src/youtubePublicationAudit');
 const youtubeCompetitorService = require('./src/youtubeCompetitorService');
@@ -5534,6 +5535,30 @@ const backgroundMonitors = backgroundMonitorService.setup(db, {
 // window. The monitor survives restarts and enqueues the normal agent turn;
 // this scheduler only seeds future weeks and never reads customer data.
 weeklyShippingAuditSchedule.setup(db, backgroundMonitors);
+
+// Browser checkout blockers are private Project Manager work, not immediate
+// owner emails. The existing authenticated Worker report mirror refreshes
+// every 30 seconds; deterministic voice IDs make each session/hour durable
+// and prevent repeated investigations across refreshes and restarts.
+const checkoutIncidents = remoteStorefrontReports ? checkoutIncidentMonitor.setup({
+  getReportDb: getStorefrontReportDb,
+  enqueue: async function (incident) {
+    if (stmts.getVoiceMessage.get(incident.id)) return false;
+    const prompt = '[Automatic checkout incident — investigate privately. This is verified browser telemetry, not a confirmed backend failure. Check the live Worker/D1 error logs, quote path, and whether this shopper subsequently obtained a quote or completed an order. Fix and verify a confirmed issue within normal scope. Do not create a payment or BookVault order, and do not email Harvey unless a material issue remains unresolved or needs his decision. If resolved, record a concise finding in Project Manager without customer details.]\n\n' +
+      'First event ID: ' + incident.firstEventId + '\n' +
+      'Time: ' + incident.at + '\nCountry: ' + incident.country +
+      '\nCodes: ' + incident.codes.join(', ');
+    const stamp = new Date().toISOString();
+    try { stmts.insertVoiceMessage.run(incident.id, 'execute', prompt, 'pending', stamp, null, 'codex', null); }
+    catch (error) {
+      if (stmts.getVoiceMessage.get(incident.id)) return false;
+      throw error;
+    }
+    voiceQueue.push({ id: incident.id, mode: 'execute', text: prompt, agent: 'codex', imagePath: null, uploadPath: null });
+    drainVoiceQueue();
+    return true;
+  }
+}) : null;
 
 app.get('/api/voice/monitors', function (req, res) {
   res.json({ enabled: backgroundMonitors.enabled, monitors: backgroundMonitors.list() });

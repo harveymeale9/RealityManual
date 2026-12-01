@@ -5,7 +5,7 @@ import { stripeWebhook } from './webhook.js';
 import { processPendingOrders, reconcilePendingPayments } from './fulfillment.js';
 import { reviewRoute } from './review.js';
 import { processDueReviewRequests } from './reviewRequests.js';
-import { aggregateCompletedDays, alertCheckoutErrors, getSummary, recordEvent } from './analytics.js';
+import { aggregateCompletedDays, getSummary, recordEvent } from './analytics.js';
 import { getEmailHealth } from './emailHealth.js';
 import { captureReviewOpenMetrics } from './emailOpenTracking.js';
 import { allowedReportSource, reportSnapshot } from './reportSnapshot.js';
@@ -123,7 +123,6 @@ export default {
           const now = new Date();
           return now.getUTCHours() === 2 && now.getUTCMinutes() < 5 ? captureReviewOpenMetrics(env, now) : null;
         }],
-        ['checkout error alert', () => alertCheckoutErrors(env)],
         ['analytics aggregation', () => aggregateCompletedDays(env)],
       ]) {
         try { await task(); }
