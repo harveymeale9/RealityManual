@@ -71,7 +71,7 @@ function setup(options = {}) {
     pending = (async function () {
       const response = await fetchImpl(url, {
         signal: AbortSignal.timeout(15000), cache: 'no-store',
-        headers: { authorization: `Bearer ${accessToken}` },
+        headers: { authorization: `Bearer ${accessToken}`, 'x-rm-report-schema': '2' },
       });
       if (!response.ok) throw new Error(`Worker report snapshot returned HTTP ${response.status}.`);
       const snapshot = await response.json();

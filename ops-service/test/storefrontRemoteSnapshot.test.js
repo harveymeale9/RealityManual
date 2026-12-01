@@ -61,8 +61,13 @@ test('additive Worker report fields are ignored without disabling sales reports'
 });
 
 test('remote report source fails closed when its snapshot is unavailable or stale', async () => {
-  const source = setup({ url: 'https://example.test/report', accessToken: 'test-token', fetchImpl: async () => Response.json(snapshot()) });
+  let reportSchema;
+  const source = setup({ url: 'https://example.test/report', accessToken: 'test-token', fetchImpl: async (_url, options) => {
+    reportSchema = options.headers['x-rm-report-schema'];
+    return Response.json(snapshot());
+  } });
   assert.throws(() => source.getDb(), /unavailable or stale/);
   await source.refresh();
+  assert.equal(reportSchema, '2');
   assert.equal(source.getDb().prepare('SELECT COUNT(*) AS n FROM orders').get().n, 1);
 });

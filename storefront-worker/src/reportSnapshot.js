@@ -18,7 +18,7 @@ const TABLES = {
     payment_received_at,fulfillment_alert_sent_at,fulfillment_deadline_alert_sent_at,
     confirmation_email_sent_at,shipping_email_sent_at,refund_email_sent_at,
     resend_contact_synced_at,order_status,created_at,updated_at FROM orders`,
-  analytics_events: `SELECT id,session_id,event_name,page,order_id,utm_source,utm_medium,utm_campaign,
+  analytics_events: `SELECT id,session_id,event_name,page,utm_source,utm_medium,utm_campaign,
     utm_term,utm_content,country,verified_human,classification_reason,created_at FROM analytics_events`,
   analytics_daily_events: 'SELECT day,event_name,event_count,verified_visits FROM analytics_daily_events',
   analytics_daily_utm_sources: 'SELECT day,utm_source,verified_visits FROM analytics_daily_utm_sources',
@@ -26,6 +26,8 @@ const TABLES = {
     verified_visits FROM analytics_daily_utm_landings`,
   error_logs: 'SELECT id,order_id,service,error_type,created_at FROM error_logs',
 };
+const ANALYTICS_EVENTS_V2 = `SELECT id,session_id,event_name,page,order_id,utm_source,utm_medium,utm_campaign,
+  utm_term,utm_content,country,verified_human,classification_reason,created_at FROM analytics_events`;
 
 export function allowedReportSource(request, env) {
   const actualIp = request.headers.get('cf-connecting-ip') || '';
@@ -38,7 +40,9 @@ export function allowedReportSource(request, env) {
 export async function reportSnapshot(request, env) {
   if (!allowedReportSource(request, env)) return new Response(null, { status: 403 });
   const tables = {};
-  for (const [name, sql] of Object.entries(TABLES)) {
+  const schema2 = request.headers.get('x-rm-report-schema') === '2';
+  for (const [name, baseSql] of Object.entries(TABLES)) {
+    const sql = name === 'analytics_events' && schema2 ? ANALYTICS_EVENTS_V2 : baseSql;
     const result = await env.DB.prepare(`${sql} LIMIT 10001`).all();
     if ((result.results || []).length > 10000) {
       return Response.json({ error: 'report_snapshot_too_large', table: name }, { status: 503 });
@@ -46,6 +50,6 @@ export async function reportSnapshot(request, env) {
     tables[name] = result.results || [];
   }
   return Response.json({ generated_at: new Date().toISOString(), tables }, {
-    headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+    headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', vary: 'x-rm-report-schema' },
   });
 }

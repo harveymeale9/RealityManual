@@ -28,5 +28,26 @@ test('report snapshot denies other IPs and excludes customer identity/address', 
   assert.equal(body.includes('Secret Street'), false);
   assert.equal(body.includes('10001'), false);
   assert.equal(JSON.parse(body).tables.orders[0].total_price_cents, 8310);
+  assert.equal(Object.hasOwn(JSON.parse(body).tables.analytics_events[0] || {}, 'order_id'), false);
+  sqlite.close();
+});
+
+test('report snapshot includes order linkage only for schema-2 clients', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../../backend/src/db/schema.sql', import.meta.url), 'utf8'));
+  sqlite.prepare(`INSERT INTO analytics_events(id,session_id,event_name,page,order_id,created_at)
+    VALUES(?,?,?,?,?,?)`).run('event-1', 'session-1', 'checkout_form_error', '/checkout.html', 'order-1', new Date().toISOString());
+  const env = {
+    REPORTS_ENABLED: 'true', REPORT_ALLOWED_IPS: '192.0.2.1', REPORT_ACCESS_TOKEN: 'test-token',
+    DB: { prepare: (sql) => ({ all: async () => ({ results: sqlite.prepare(sql).all() }) }) },
+  };
+  const request = (schema2) => new Request('https://example.test/api/internal/report-snapshot', {
+    headers: { 'cf-connecting-ip': '192.0.2.1', authorization: 'Bearer test-token',
+      ...(schema2 ? { 'x-rm-report-schema': '2' } : {}) },
+  });
+  const oldEvent = (await (await reportSnapshot(request(false), env)).json()).tables.analytics_events[0];
+  const newEvent = (await (await reportSnapshot(request(true), env)).json()).tables.analytics_events[0];
+  assert.equal(Object.hasOwn(oldEvent, 'order_id'), false);
+  assert.equal(newEvent.order_id, 'order-1');
   sqlite.close();
 });
