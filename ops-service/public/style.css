@@ -844,6 +844,7 @@ body.role-reviewer .positive-comments { display: none; }
 .pm-empty { color: var(--ink-faint); text-align: center; margin-top: 60px; font-size: 0.95rem; }
 
 .pm-msg { max-width: 88%; padding: 12px 15px; border-radius: 10px; line-height: 1.55; font-size: 0.95rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pm-msg-body { user-select: text; -webkit-user-select: text; }
 .pm-msg-user { align-self: flex-end; background: var(--accent-soft); border: 1px solid var(--accent-soft-strong); color: var(--ink); }
 .pm-msg-assistant { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); }
 .pm-msg-assistant--codex { background: rgba(65, 170, 255, 0.12); border-color: rgba(65, 170, 255, 0.48); }

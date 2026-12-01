@@ -295,6 +295,34 @@ window.RMVoice = (function () {
   // asterisks in the chat bubble rather than actually bold. Returns a
   // DOM fragment ready to append, not an HTML string, so there is no
   // innerHTML injection point at all.
+  function copyText(text) {
+    text = String(text || '');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(); });
+    }
+    return legacyCopy();
+    function legacyCopy() {
+      var field = document.createElement('textarea');
+      field.value = text;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.left = '-9999px';
+      document.body.appendChild(field);
+      field.select();
+      var copied = false;
+      try { copied = document.execCommand('copy'); } finally { field.remove(); }
+      return copied ? Promise.resolve() : Promise.reject(new Error('Could not copy text'));
+    }
+  }
+
+  function copyMessageSelectionOrText(body, messageText) {
+    var selection = window.getSelection && window.getSelection();
+    var selected = selection && !selection.isCollapsed &&
+      body.contains(selection.anchorNode) && body.contains(selection.focusNode)
+      ? selection.toString() : '';
+    return copyText(selected || messageText);
+  }
+
   function renderMarkdownLite(text) {
     var frag = document.createDocumentFragment();
     var src = String(text).replace(/^\[NEEDS_ACTION\]\s*/i, '');
@@ -350,7 +378,7 @@ window.RMVoice = (function () {
       copyBtn.textContent = 'Copy';
       copyBtn.addEventListener('click', function () {
         var text2 = codeEl.textContent;
-        (navigator.clipboard ? navigator.clipboard.writeText(text2) : Promise.reject())
+        copyText(text2)
           .then(function () { copyBtn.textContent = 'Copied'; setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1500); })
           .catch(function () {});
       });
@@ -1139,6 +1167,8 @@ window.RMVoice = (function () {
     isActiveHere: isActiveHere,
     stripMarkdownForSpeech: stripMarkdownForSpeech,
     renderMarkdownLite: renderMarkdownLite,
+    copyText: copyText,
+    copyMessageSelectionOrText: copyMessageSelectionOrText,
     resetSession: resetSession,
     syncThread: syncThread
   };

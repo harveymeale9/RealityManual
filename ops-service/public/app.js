@@ -1951,10 +1951,23 @@
         wrap.appendChild(imageGrid);
       }
       var body = document.createElement('div');
+      body.className = 'pm-msg-body';
       body.appendChild(Voice.renderMarkdownLite(text || ''));
       wrap.appendChild(body);
       var meta = document.createElement('div');
       meta.className = 'pm-msg-meta';
+      var copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'pm-reply-btn';
+      copyBtn.textContent = 'Copy';
+      copyBtn.title = 'Copy highlighted text in this reply, or the whole reply';
+      copyBtn.addEventListener('click', function () {
+        Voice.copyMessageSelectionOrText(body, text || '').then(function () {
+          copyBtn.textContent = 'Copied';
+          setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1500);
+        }).catch(function () { copyBtn.textContent = 'Copy failed'; });
+      });
+      meta.appendChild(copyBtn);
       if (isMailAlert) {
         var mailboxBtn = document.createElement('button');
         mailboxBtn.type = 'button';
