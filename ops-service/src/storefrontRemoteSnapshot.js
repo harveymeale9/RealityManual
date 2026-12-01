@@ -39,8 +39,11 @@ function buildDatabase(snapshot) {
       const insertRows = db.transaction(function () {
         for (const row of rows) {
           if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error(`Bad ${table} report row.`);
-          const columns = Object.keys(row);
-          if (!columns.length || columns.some((column) => !allowed.has(column))) throw new Error(`Bad ${table} report column.`);
+          // The Worker can add a PII-free reporting field before this service
+          // finishes a guarded video-build deploy. Import only our explicit
+          // allowlist so an additive field cannot take every report offline.
+          const columns = Object.keys(row).filter((column) => allowed.has(column));
+          if (!columns.length) throw new Error(`Bad ${table} report column.`);
           db.prepare(`INSERT INTO ${table} (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`)
             .run(...columns.map((column) => row[column]));
         }

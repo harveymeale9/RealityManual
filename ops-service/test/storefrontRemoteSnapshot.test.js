@@ -47,6 +47,19 @@ test('website analytics exposes only safe mobile quote-state categories', () => 
   } finally { db.close(); }
 });
 
+test('additive Worker report fields are ignored without disabling sales reports', () => {
+  const data = snapshot();
+  data.tables.analytics_events.push({ id: 'event-1', session_id: 'synthetic-browser',
+    event_name: 'checkout_error', page: '/checkout.html', order_id: 'order-1',
+    future_field: 'never import me', created_at: new Date().toISOString() });
+  const db = buildDatabase(data);
+  try {
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM orders').get().count, 1);
+    assert.equal(db.prepare('SELECT order_id FROM analytics_events WHERE id=?').get('event-1').order_id, 'order-1');
+    assert.equal(db.prepare('PRAGMA table_info(analytics_events)').all().some((column) => column.name === 'future_field'), false);
+  } finally { db.close(); }
+});
+
 test('remote report source fails closed when its snapshot is unavailable or stale', async () => {
   const source = setup({ url: 'https://example.test/report', accessToken: 'test-token', fetchImpl: async () => Response.json(snapshot()) });
   assert.throws(() => source.getDb(), /unavailable or stale/);
