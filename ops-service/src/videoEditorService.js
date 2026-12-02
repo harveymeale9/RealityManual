@@ -2474,6 +2474,7 @@ function setup(options) {
     options = options || {};
     const masterOutputPath = options.masterOutputPath ? path.resolve(String(options.masterOutputPath)) : '';
     const master = !!masterOutputPath;
+    const openingPrerollSeconds = master && options.omitOpeningPreroll === true ? 0 : OPENING_PREROLL_SECONDS;
     const renderSourcePath = options.sourceOverrideUrl ||
       (options.sourceOverridePath ? path.resolve(String(options.sourceOverridePath)) : sourcePath(id));
     const jobMap = master ? masterRenderJobs : renderJobs;
@@ -2497,7 +2498,11 @@ function setup(options) {
         saveProject(project);
       }
       const cuts = cutsForProject(project);
-      const detectedPageChanges = await detectVisualPageChangeCutIds(renderSourcePath, cuts);
+      // The Editor already measured and saved these decisions against its
+      // local editing master. Re-scanning a remote 4K master makes one network
+      // seek per cut and can delay a Production render for many minutes.
+      const detectedPageChanges = master ? (project.pageChangeCutIds || []) :
+        await detectVisualPageChangeCutIds(renderSourcePath, cuts);
       const suppressedPageChanges = (project.suppressedPageChangeCutKeys || []).map(String);
       project.pageChangeCutIds = detectedPageChanges.filter(function (key) {
         return !suppressedPageChanges.some(function (saved) { return pageChangeSuppressionMatches(saved, key); });
@@ -2511,15 +2516,16 @@ function setup(options) {
       // so the Production master cannot silently revert to normal speed.
       const requestedSpeed = Number(project.playbackSpeed);
       const playbackSpeed = Number.isFinite(requestedSpeed) && requestedSpeed >= 1 && requestedSpeed <= 1.5 ? requestedSpeed : 1;
-      const musicDipRanges = audioOnlyInsertRanges(segments, OPENING_PREROLL_SECONDS).map(function (range) {
+      const musicDipRanges = audioOnlyInsertRanges(segments, openingPrerollSeconds).map(function (range) {
         return { start: range.start / playbackSpeed, end: range.end / playbackSpeed };
       });
       const layout = effectiveLayout(project);
       // Landscape footage must be fully black before a hand reaching for the
       // camera can become visible. Editor/no-music renders end at that point;
       // a music-backed production master retains a short black-only tail.
-      const outro = renderOutroTiming(layout, master && options.includeMusicTail === true, project.outroFadeSeconds);
-      const expectedDuration = (OPENING_PREROLL_SECONDS + contentDuration + outro.totalSeconds) / playbackSpeed;
+      const outro = renderOutroTiming(layout, master && options.includeMusicTail === true,
+        master && options.omitOutro === true ? 0 : project.outroFadeSeconds);
+      const expectedDuration = (openingPrerollSeconds + contentDuration + outro.totalSeconds) / playbackSpeed;
       const assPath = path.join(projectDir(id), 'captions.ass');
       const renderShape = renderShapeForProject(project, layout, master);
       const outputPath = master ? masterOutputPath : renderPath(id);
@@ -2539,7 +2545,7 @@ function setup(options) {
           '-t', duration.toFixed(3), '-i', renderSourcePath, '-map', '0:a:0', '-af', toneFilter,
           '-c:a', 'pcm_s16le', roomTonePath], 'room tone extraction');
       }
-      if (project.captionsEnabled !== false) fs.writeFileSync(assPath, buildAss({ ...renderShape, portraitCaptionScale: project.portraitCaptionScale }, renderCaptionGroups(project, cuts, segments), OPENING_PREROLL_SECONDS));
+      if (project.captionsEnabled !== false) fs.writeFileSync(assPath, buildAss({ ...renderShape, portraitCaptionScale: project.portraitCaptionScale }, renderCaptionGroups(project, cuts, segments), openingPrerollSeconds));
       const filters = [];
       const readyClips = (project.insertedClips || []).filter(function (clip) { return clip.status === 'ready'; });
       const clipInputIndex = new Map(readyClips.map(function (clip, index) { return [clip.id, index + 1]; }));
@@ -2564,16 +2570,16 @@ function setup(options) {
         }
         const voiceFilters = [voiceGainFilter(project.voiceGainAdjustments, contentDuration), phoneAudioFilterForProject(project)].filter(Boolean).join(',');
         audioFilters.push('[' + label + ']' + (voiceFilters ? voiceFilters + ',' : '') +
-          'adelay=delays=' + Math.round(OPENING_PREROLL_SECONDS * 1000) + ':all=1,apad=pad_dur=' +
+          'adelay=delays=' + Math.round(openingPrerollSeconds * 1000) + ':all=1,apad=pad_dur=' +
           outro.totalSeconds.toFixed(3) + '[extended]');
         let finalLabel = 'extended';
         const audioInputs = ['-hide_banner', '-loglevel', 'error', '-y', '-filter_complex_threads', '1', '-i', renderSourcePath];
         if (roomTone) {
           audioInputs.push('-stream_loop', '-1', '-i', roomTonePath);
           audioFilters.push('[1:a]volume=' + Number(roomTone.gainDb).toFixed(2) + 'dB,atrim=duration=' +
-            (OPENING_PREROLL_SECONDS + contentDuration + outro.totalSeconds).toFixed(3) +
+            (openingPrerollSeconds + contentDuration + outro.totalSeconds).toFixed(3) +
             ',asetpts=PTS-STARTPTS' + (outro.visualFadeSeconds > 0 ? ',afade=t=out:st=' +
-            (OPENING_PREROLL_SECONDS + contentDuration).toFixed(3) + ':d=' + outro.visualFadeSeconds.toFixed(3) : '') + '[roomtone]');
+            (openingPrerollSeconds + contentDuration).toFixed(3) + ':d=' + outro.visualFadeSeconds.toFixed(3) : '') + '[roomtone]');
           audioFilters.push('[extended][roomtone]amix=inputs=2:duration=first:normalize=0:dropout_transition=0[mixed]');
           finalLabel = 'mixed';
         }
@@ -2660,7 +2666,7 @@ function setup(options) {
       // preroll for both layouts. A black first encoded frame can become the
       // static cover on feeds, even if playback would fade up immediately.
       filters.push('[joinedv]settb=AVTB,setpts=N/(30000/1001*TB)' +
-        ',tpad=start_mode=clone:start_duration=' + OPENING_PREROLL_SECONDS.toFixed(3) +
+        ',tpad=start_mode=clone:start_duration=' + openingPrerollSeconds.toFixed(3) +
         ',setpts=N/(30000/1001*TB)' +
         '[normalizedv]');
       if (project.captionsEnabled !== false) filters.push("[normalizedv]subtitles='" + assPath.replace(/'/g, "'\\''") + "'[captionedv]");
@@ -2670,7 +2676,7 @@ function setup(options) {
       filters.push('[captionedv]' + (outro.totalSeconds > 0 ?
         'tpad=stop_mode=clone:stop_duration=' + outro.totalSeconds.toFixed(3) + ',' : '') +
         (outro.visualFadeSeconds > 0 ? 'fade=t=out:st=' +
-        (OPENING_PREROLL_SECONDS + contentDuration).toFixed(3) + ':d=' + outro.visualFadeSeconds.toFixed(3) + ',' : '') +
+        (openingPrerollSeconds + contentDuration).toFixed(3) + ':d=' + outro.visualFadeSeconds.toFixed(3) + ',' : '') +
         'fps=30000/1001[outv]');
       const finalAudioLabel = roomTone ? 'roommixed' : 'outaextended';
       if (!audioCrossfadeSeconds) {
@@ -2678,13 +2684,13 @@ function setup(options) {
         const phoneAudioFilter = phoneAudioFilterForProject(project);
         const voiceFilters = [requestedVoiceGain, phoneAudioFilter].filter(Boolean).join(',');
         if (voiceFilters) filters.push('[outa]' + voiceFilters + '[leveledouta]');
-        filters.push('[' + (voiceFilters ? 'leveledouta' : 'outa') + ']adelay=delays=' + Math.round(OPENING_PREROLL_SECONDS * 1000) +
+        filters.push('[' + (voiceFilters ? 'leveledouta' : 'outa') + ']adelay=delays=' + Math.round(openingPrerollSeconds * 1000) +
           ':all=1,apad=pad_dur=' + outro.totalSeconds.toFixed(3) + '[outaextended]');
         if (roomTone) {
           const toneInputIndex = 1 + readyClips.length;
           filters.push('[' + toneInputIndex + ':a]volume=' + Number(roomTone.gainDb).toFixed(2) +
-            'dB,atrim=duration=' + (OPENING_PREROLL_SECONDS + contentDuration + outro.totalSeconds).toFixed(3) + ',asetpts=PTS-STARTPTS' +
-            (outro.visualFadeSeconds > 0 ? ',afade=t=out:st=' + (OPENING_PREROLL_SECONDS + contentDuration).toFixed(3) +
+            'dB,atrim=duration=' + (openingPrerollSeconds + contentDuration + outro.totalSeconds).toFixed(3) + ',asetpts=PTS-STARTPTS' +
+            (outro.visualFadeSeconds > 0 ? ',afade=t=out:st=' + (openingPrerollSeconds + contentDuration).toFixed(3) +
             ':d=' + outro.visualFadeSeconds.toFixed(3) : '') + '[roomtone]');
           filters.push('[outaextended][roomtone]amix=inputs=2:duration=first:normalize=0:dropout_transition=0[roommixed]');
         }
@@ -4310,7 +4316,9 @@ function setup(options) {
       if (!project) throw new Error('The Editor project no longer exists.');
       if (!project.sourceStorageObjectKey) {
         return renderProject(id, { masterOutputPath: outputPath, onProgress: onProgress,
-          includeMusicTail: renderOptions.includeMusicTail === true });
+          includeMusicTail: renderOptions.includeMusicTail === true,
+          omitOpeningPreroll: renderOptions.omitOpeningPreroll === true,
+          omitOutro: renderOptions.omitOutro === true });
       }
       if (!storage || !storage.configured || typeof storage.signedGetUrl !== 'function' || typeof storage.headKey !== 'function') {
         throw new Error('The archived camera master is temporarily unavailable.');
@@ -4328,7 +4336,9 @@ function setup(options) {
           masterOutputPath: outputPath,
           sourceOverrideUrl: sourceUrl,
           onProgress: onProgress,
-          includeMusicTail: renderOptions.includeMusicTail === true
+          includeMusicTail: renderOptions.includeMusicTail === true,
+          omitOpeningPreroll: renderOptions.omitOpeningPreroll === true,
+          omitOutro: renderOptions.omitOutro === true
         });
       } catch (error) {
         // FFmpeg may echo its input URL on failure. Never persist an R2

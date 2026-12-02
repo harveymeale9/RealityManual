@@ -1548,6 +1548,13 @@ test('portrait preview and Production master begin on a visible frame before spe
   db.prepare('UPDATE records SET data=? WHERE store_name=? AND id=?').run(JSON.stringify(stored), 'editorProjects', 'visible-opening-1');
   const masterPath = path.join(dir, 'production-master.mp4');
   await service.renderProductionMaster('visible-opening-1', masterPath);
+  const splicePath = path.join(dir, 'production-splice.mp4');
+  await service.renderProductionMaster('visible-opening-1', splicePath, null,
+    { omitOpeningPreroll: true, omitOutro: true });
+  const spliceDuration = Number(JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries',
+    'format=duration', '-of', 'json', splicePath])).format.duration);
+  assert.ok(Math.abs(spliceDuration - stored.renderQuality.contentDuration / 1.1182) < 0.12,
+    'a merge source retains the saved cuts and speed without an extra opening or outro');
   for (const rendered of [path.join(projectDir, 'render.mp4'), masterPath]) {
     const duration = Number(JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'json', rendered])).format.duration);
     assert.ok(Math.abs(duration - spedExpectedDuration) < 0.12, 'preview and master keep the saved speed');

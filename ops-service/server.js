@@ -3323,7 +3323,16 @@ async function executeBuildFinalVideo(id) {
     // soundtrack work never waits on a 4K encode. Only when Production sends
     // the piece to Final Check do we render the original source and saved edit
     // decisions at native resolution (capped at 4K).
-    if (piece.editorProjectId === id && videoEditor && typeof videoEditor.renderProductionMaster === 'function') {
+    const editorRowForMaster = piece.editorProjectId === id ? stmts.getOne.get('editorProjects', id) : null;
+    const editorProjectForMaster = editorRowForMaster ? JSON.parse(editorRowForMaster.data) : null;
+    if (editorProjectForMaster && editorProjectForMaster.manual4kMasterRequired === true) {
+      // A review-resolution merge must never silently become the publishing
+      // input. Its separately verified 4K master is placed here atomically
+      // only after both original cut timelines have been rendered and joined.
+      const verifiedMaster = path.join(DATA_DIR, 'editor', id, '4k-master.mp4');
+      if (!fs.existsSync(verifiedMaster)) throw new Error('The merged 4K master is still building. Keep this card in Production.');
+      videoPath = verifiedMaster;
+    } else if (piece.editorProjectId === id && videoEditor && typeof videoEditor.renderProductionMaster === 'function') {
       updateBuildStep('rendering_picture');
       productionPicturePath = path.join(UPLOADS_DIR, 'videos', id + '-picture-building.mp4');
       await fs.promises.rm(productionPicturePath, { force: true });
