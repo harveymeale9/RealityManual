@@ -38,6 +38,7 @@ async function main() {
   if (fs.existsSync(destination)) throw new Error('4K destination already exists; refusing to overwrite it.');
   const source = new Database(path.join(dataDir, 'db.sqlite'), { readonly: true });
   const snapshot = new Database(path.join(scratch, 'projects.sqlite'));
+  const segmentCounts = [];
   snapshot.exec('CREATE TABLE records (store_name TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(store_name,id))');
   const insert = snapshot.prepare('INSERT INTO records(store_name,id,data,updated_at) VALUES(?,?,?,?)');
   ids.forEach(function (id, index) {
@@ -51,6 +52,7 @@ async function main() {
       throw new Error('Verified 4K original is missing for ' + id);
     }
     project.productionPieceId = id; // Snapshot only: allows the existing master renderer to run.
+    segmentCounts.push(editor.editorTimelineSegments(project, editor.cutsForProject(project)).length);
     insert.run('editorProjects', id, JSON.stringify(project), row.updated_at);
     const projectDir = path.join(scratch, 'editor', id);
     fs.mkdirSync(projectDir, { recursive: true });
@@ -62,14 +64,29 @@ async function main() {
     accessKeyId: readEnv('R2_ACCESS_KEY_ID'), secretAccessKey: readEnv('R2_SECRET_ACCESS_KEY') });
   const service = editor.setup({ db: snapshot, dataDir: scratch, storage,
     transcribeDetailed: async function () { throw new Error('Transcription must not run in the 4K recovery build.'); } });
-  const parts = ids.map(function (id) { return path.join(scratch, id + '.mp4'); });
+  const parts = [];
   for (let i = 0; i < ids.length; i++) {
-    log('Rendering ' + (i + 1) + '/2 from verified 4K camera original');
-    const result = await service.renderProductionMaster(ids[i], parts[i], function (percent) {
-      if (percent === 100 || percent % 10 === 0) log('Part ' + (i + 1) + ': ' + percent + '%');
-    }, { omitOutro: i === 0, omitOpeningPreroll: i === 1 });
-    if (result.width !== 3840 || result.height !== 2160) throw new Error('Part rendered below 4K.');
-    log('Part ' + (i + 1) + ' complete: ' + result.duration.toFixed(3) + ' seconds, ' + result.sizeBytes + ' bytes');
+    // A full 4K graph with 80-124 retained shots keeps every branch alive at
+    // once and was OOM-killed on this 8 GB host. Each batch ends at an
+    // existing transcript cut, so no editorial decision is changed.
+    const batchSize = 1;
+    for (let start = 0; start < segmentCounts[i]; start += batchSize) {
+      const end = Math.min(start + batchSize, segmentCounts[i]);
+      const part = path.join(scratch, 'part-' + i + '-' + start + '.mp4');
+      parts.push(part);
+      log('Rendering source ' + (i + 1) + '/2 retained shots ' + (start + 1) + '-' + end + '/' + segmentCounts[i]);
+      let lastLogged = -10;
+      const result = await service.renderProductionMaster(ids[i], part, function (percent) {
+        if (percent >= lastLogged + 10 || percent === 100) { log('Source ' + (i + 1) + ' shots ' + (start + 1) + '-' + end + ': ' + percent + '%'); lastLogged = percent; }
+      }, {
+        segmentRange: { start: start, end: end },
+        masterRateCap: '12M',
+        omitOpeningPreroll: i !== 0 || start !== 0,
+        omitOutro: i !== ids.length - 1 || end !== segmentCounts[i]
+      });
+      if (result.width !== 3840 || result.height !== 2160) throw new Error('Part rendered below 4K.');
+      log('Part complete: ' + result.duration.toFixed(3) + ' seconds, ' + result.sizeBytes + ' bytes');
+    }
   }
   const partBytes = parts.reduce(function (sum, file) { return sum + fs.statSync(file).size; }, 0);
   if (freeBytes() < partBytes + 512 * 1024 ** 2) throw new Error('Not enough free disk to join the verified 4K parts safely.');
@@ -90,6 +107,10 @@ async function main() {
   fs.renameSync(joined, destination);
   log('Verified 4K joined master ready: ' + destination + ' (' + duration.toFixed(3) + ' seconds)');
   snapshot.close();
+  // The joined master is the durable output. Every file in this unique
+  // mkdtemp directory is an intermediate from this one-off build; releasing
+  // it before Production mixes music avoids holding three 4K copies at once.
+  fs.rmSync(scratch, { recursive: true });
 }
 
 main().catch(function (error) {

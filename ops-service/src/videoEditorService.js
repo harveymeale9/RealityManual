@@ -2508,7 +2508,13 @@ function setup(options) {
         return !suppressedPageChanges.some(function (saved) { return pageChangeSuppressionMatches(saved, key); });
       });
       saveProject(project);
-      const segments = editorTimelineSegments(project, cuts);
+      const fullSegments = editorTimelineSegments(project, cuts);
+      const segmentRange = master && options.segmentRange;
+      if (segmentRange && (!Number.isInteger(segmentRange.start) || !Number.isInteger(segmentRange.end) ||
+          segmentRange.start < 0 || segmentRange.end <= segmentRange.start || segmentRange.end > fullSegments.length)) {
+        throw new Error('Invalid production segment range.');
+      }
+      const segments = segmentRange ? fullSegments.slice(segmentRange.start, segmentRange.end) : fullSegments;
       if (!segments.length) throw new Error('Every part of the recording is currently cut. Restore some transcript first.');
       const audioCrossfadeSeconds = sourceAudioCrossfadeSeconds(project, segments);
       const contentDuration = segments.reduce(function (sum, segment) { return sum + segment.end - segment.start; }, 0);
@@ -2709,8 +2715,10 @@ function setup(options) {
       // exceed the free workspace twice over, even after the R2 original is
       // streamed instead of restored. Keep native resolution and a generous
       // platform-quality VBV ceiling while bounding that temporary footprint.
-      const masterRateCap = master ? (Math.max(renderShape.width, renderShape.height) > 1920 ? '28M' : '16M') : '';
-      const masterBuffer = master ? (masterRateCap === '28M' ? '56M' : '32M') : '';
+      const requestedMasterRateCap = String(options.masterRateCap || '');
+      const masterRateCap = master ? (/^(?:[8-9]|1[0-9]|2[0-8])M$/.test(requestedMasterRateCap)
+        ? requestedMasterRateCap : (Math.max(renderShape.width, renderShape.height) > 1920 ? '28M' : '16M')) : '';
+      const masterBuffer = master ? String(Number.parseInt(masterRateCap, 10) * 2) + 'M' : '';
       await withFilterGraphFile(projectDir(id), filters.join(';'), function (scriptPath) {
         return runWithProgress('ffmpeg', ffmpegInputs.concat(['-filter_complex_script', scriptPath,
         '-map', playbackSpeed === 1 ? '[outv]' : '[spedv]', '-map', audioCrossfadeSeconds ? (1 + readyClips.length) + ':a:0' : (playbackSpeed === 1 ? '[' + finalAudioLabel + ']' : '[speda]'), '-c:v', 'libx264',
@@ -4318,7 +4326,9 @@ function setup(options) {
         return renderProject(id, { masterOutputPath: outputPath, onProgress: onProgress,
           includeMusicTail: renderOptions.includeMusicTail === true,
           omitOpeningPreroll: renderOptions.omitOpeningPreroll === true,
-          omitOutro: renderOptions.omitOutro === true });
+          omitOutro: renderOptions.omitOutro === true,
+          segmentRange: renderOptions.segmentRange,
+          masterRateCap: renderOptions.masterRateCap });
       }
       if (!storage || !storage.configured || typeof storage.signedGetUrl !== 'function' || typeof storage.headKey !== 'function') {
         throw new Error('The archived camera master is temporarily unavailable.');
@@ -4338,7 +4348,9 @@ function setup(options) {
           onProgress: onProgress,
           includeMusicTail: renderOptions.includeMusicTail === true,
           omitOpeningPreroll: renderOptions.omitOpeningPreroll === true,
-          omitOutro: renderOptions.omitOutro === true
+          omitOutro: renderOptions.omitOutro === true,
+          segmentRange: renderOptions.segmentRange,
+          masterRateCap: renderOptions.masterRateCap
         });
       } catch (error) {
         // FFmpeg may echo its input URL on failure. Never persist an R2
