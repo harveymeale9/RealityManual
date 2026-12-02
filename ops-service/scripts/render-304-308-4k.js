@@ -22,6 +22,10 @@ const mergedId = 'b3f83c79-30f5-4a66-bab4-000209fa476f';
 const expectedRevisions = [89, 38];
 const destination = path.join(dataDir, 'editor', mergedId, '4k-master.mp4');
 const scratch = fs.mkdtempSync(path.join(dataDir, 'tmp', 'merge-304-308-4k-'));
+const reusePartsFrom = process.argv[2] === '--reuse-parts-from' ? path.resolve(process.argv[3] || '') : '';
+if (reusePartsFrom && !reusePartsFrom.startsWith(path.join(dataDir, 'tmp', 'merge-304-308-4k-'))) {
+  throw new Error('Refusing to reuse parts from outside this one-off render workspace.');
+}
 
 function readEnv(name) {
   const env = fs.readFileSync('/root/realitymanual-repo/ops-service/.env', 'utf8');
@@ -33,6 +37,17 @@ function freeBytes() {
   return stat.bavail * stat.bsize;
 }
 function log(message) { process.stdout.write(new Date().toISOString() + ' ' + message + '\n'); }
+async function verifiedPart(file) {
+  if (!fs.existsSync(file) || fs.statSync(file).size < 1024) return false;
+  try {
+    const result = await run('ffprobe', ['-v', 'error', '-show_entries',
+      'format=duration:stream=codec_type,width,height', '-of', 'json', file]);
+    const parsed = JSON.parse(result.stdout);
+    return Number(parsed.format && parsed.format.duration) > 0.1 &&
+      parsed.streams.some(stream => stream.codec_type === 'video' && stream.width === 3840 && stream.height === 2160) &&
+      parsed.streams.some(stream => stream.codec_type === 'audio');
+  } catch (_) { return false; }
+}
 
 async function main() {
   if (fs.existsSync(destination)) throw new Error('4K destination already exists; refusing to overwrite it.');
@@ -74,16 +89,34 @@ async function main() {
       const end = Math.min(start + batchSize, segmentCounts[i]);
       const part = path.join(scratch, 'part-' + i + '-' + start + '.mp4');
       parts.push(part);
+      if (reusePartsFrom) {
+        const previous = path.join(reusePartsFrom, path.basename(part));
+        if (await verifiedPart(previous)) {
+          fs.linkSync(previous, part);
+          log('Reusing verified 4K/audio shot ' + (start + 1) + ' from source ' + (i + 1));
+          continue;
+        }
+      }
       log('Rendering source ' + (i + 1) + '/2 retained shots ' + (start + 1) + '-' + end + '/' + segmentCounts[i]);
-      let lastLogged = -10;
-      const result = await service.renderProductionMaster(ids[i], part, function (percent) {
-        if (percent >= lastLogged + 10 || percent === 100) { log('Source ' + (i + 1) + ' shots ' + (start + 1) + '-' + end + ': ' + percent + '%'); lastLogged = percent; }
-      }, {
-        segmentRange: { start: start, end: end },
-        masterRateCap: '12M',
-        omitOpeningPreroll: i !== 0 || start !== 0,
-        omitOutro: i !== ids.length - 1 || end !== segmentCounts[i]
-      });
+      let result;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        let lastLogged = -10;
+        try {
+          result = await service.renderProductionMaster(ids[i], part, function (percent) {
+            if (percent >= lastLogged + 10 || percent === 100) { log('Source ' + (i + 1) + ' shots ' + (start + 1) + '-' + end + ': ' + percent + '%'); lastLogged = percent; }
+          }, {
+            segmentRange: { start: start, end: end },
+            masterRateCap: '12M',
+            omitOpeningPreroll: i !== 0 || start !== 0,
+            omitOutro: i !== ids.length - 1 || end !== segmentCounts[i]
+          });
+          break;
+        } catch (error) {
+          fs.rmSync(part, { force: true });
+          if (attempt === 3) throw error;
+          log('Shot render verification failed; retrying same saved cut (' + attempt + '/3)');
+        }
+      }
       if (result.width !== 3840 || result.height !== 2160) throw new Error('Part rendered below 4K.');
       log('Part complete: ' + result.duration.toFixed(3) + ' seconds, ' + result.sizeBytes + ' bytes');
     }
