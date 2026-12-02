@@ -257,6 +257,7 @@ async function checkBookVaultProgress(order) {
     if ((progress?.IsDispatched === true || progress?.Status === 'Dispatched') && Number.isFinite(dispatchedTime)) {
       const actualDispatch = new Date(dispatchedTime).toISOString();
       const shipment = {
+        dispatchedAt: actualDispatch,
         carrierName: current?.Tracking?.ServName || order.shipping_service_name,
         trackingNumber: current?.Tracking?.TrackingNumber,
         trackingUrl: current?.Tracking?.CombinedURL,

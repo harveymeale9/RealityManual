@@ -61,6 +61,16 @@ function deliveryEstimate(order, shipment) {
   return null;
 }
 
+function dispatchDate(shipment) {
+  const value = shipment.dispatchedAt || shipment.dispatched_at;
+  if (!value) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  }).format(date);
+}
+
 function detailsTable(rows) {
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:28px 0;border-top:1px solid ${BRAND.border};">
@@ -175,10 +185,12 @@ function orderShippedEmail(order, shipment = {}, { preview = false } = {}) {
   const carrier = shipment.carrierName || shipment.carrier_name || 'Your delivery carrier';
   const trackingNumber = shipment.trackingNumber || shipment.tracking_number || '';
   const estimate = deliveryEstimate(order, shipment);
+  const dispatched = dispatchDate(shipment);
   const rows = [
     ['Order', escapeHtml(orderNumber)],
     ['Carrier', escapeHtml(carrier)],
   ];
+  if (dispatched) rows.push(['Dispatched', escapeHtml(dispatched)]);
   if (trackingNumber) rows.push(['Tracking', escapeHtml(trackingNumber)]);
   if (estimate) rows.push(['Estimated delivery', escapeHtml(estimate)]);
   rows.push(['Delivering to', address.map(escapeHtml).join('<br>')]);
@@ -199,9 +211,11 @@ function orderShippedEmail(order, shipment = {}, { preview = false } = {}) {
     '',
     `Order: ${orderNumber}`,
     `Carrier: ${carrier}`,
+    dispatched ? `Dispatched: ${dispatched}` : '',
     trackingNumber ? `Tracking: ${trackingNumber}` : '',
     estimate ? `Estimated delivery: ${estimate}` : '',
     trackingUrl ? `Track your shipment: ${trackingUrl}` : '',
+    trackingUrl ? 'Our printer is in England, so dates on the tracking page may use day/month/year format.' : '',
     'Delivering to:',
     ...address,
     '',
@@ -225,7 +239,7 @@ function orderShippedEmail(order, shipment = {}, { preview = false } = {}) {
         ? `Your estimated delivery time is <strong style="color:${BRAND.gold};">${escapeHtml(estimate)}</strong>. Delivery times are estimates and may vary slightly by destination or during busy periods.`
         : 'Your book is finally on its way. We cannot wait for it to reach you.',
       button: trackingUrl ? { label: 'Track your shipment', href: trackingUrl } : null,
-      afterButton: `<div style="margin:30px 0 0;padding:22px 24px;border:1px solid ${BRAND.border};background:${BRAND.ink};">
+      afterButton: `${trackingUrl ? `<p style="margin:12px 0 0;color:${BRAND.soft};font-family:Arial,sans-serif;font-size:12px;line-height:20px;text-align:center;">Our printer is in England, so dates on the tracking page may use day/month/year format.</p>` : ''}<div style="margin:30px 0 0;padding:22px 24px;border:1px solid ${BRAND.border};background:${BRAND.ink};">
         <div style="margin:0 0 10px;color:${BRAND.gold};font-family:Arial,sans-serif;font-size:11px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;">If your book arrives damaged</div>
         <div style="color:${BRAND.soft};font-family:Georgia,'Times New Roman',serif;font-size:15px;line-height:24px;">From time to time, a copy may have a printing defect or be damaged in transit. If this happens to yours, please take photos of the damage or printing errors and reply to this email with them. We’ll get another copy on the way immediately.</div>
       </div>`,

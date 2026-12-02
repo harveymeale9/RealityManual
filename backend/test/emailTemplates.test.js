@@ -47,6 +47,7 @@ test('confirmation email is branded, responsive, plain-text backed, and escapes 
 
 test('dispatch email includes tracking only when BookVault supplies it', () => {
   const tracked = orderShippedEmail(order, {
+    dispatchedAt: '2026-12-01T15:45:35.000Z',
     carrierName: 'Royal Mail',
     trackingNumber: 'TRACK-123',
     trackingUrl: 'https://tracking.example/TRACK-123',
@@ -56,6 +57,10 @@ test('dispatch email includes tracking only when BookVault supplies it', () => {
   assert.equal(tracked.subject, 'Your Copy of The Reality Manual Is on Its Way');
   assert.match(tracked.html, /Wonderful news, Ava/);
   assert.match(tracked.html, /Thank you for your patience/);
+  assert.match(tracked.html, /Dispatched<\/td>[\s\S]*1 December 2026/);
+  assert.match(tracked.text, /Dispatched: 1 December 2026/);
+  assert.match(tracked.html, /dates on the tracking page may use day\/month\/year format/);
+  assert.doesNotMatch(tracked.html, /01\/12\/2026/);
   assert.match(tracked.html, /2 to 5 working days after dispatch/);
   assert.match(tracked.html, /Track your shipment/);
   assert.match(tracked.html, /https:\/\/tracking\.example\/TRACK-123/);
@@ -70,7 +75,15 @@ test('dispatch email includes tracking only when BookVault supplies it', () => {
   const untracked = orderShippedEmail(order, { carrierName: 'Local post' });
   assert.doesNotMatch(untracked.html, /Track your shipment/);
   assert.doesNotMatch(untracked.text, /Track your shipment:/);
+  assert.doesNotMatch(untracked.html, /day\/month\/year/);
   assert.match(untracked.html, /If your book arrives damaged/);
+});
+
+test('dispatch email omits unknown or invalid dates rather than inventing one', () => {
+  const unknown = orderShippedEmail(order, { dispatchedAt: 'not-a-date' });
+  assert.doesNotMatch(unknown.text, /Dispatched:/);
+  const absent = orderShippedEmail(order);
+  assert.doesNotMatch(absent.text, /Dispatched:/);
 });
 
 test('refund email says the refund was issued without promising bank timing', () => {

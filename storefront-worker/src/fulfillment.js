@@ -168,6 +168,7 @@ async function checkProgress(env, order) {
     const actualDispatch = dispatchedAt(current?.Progress);
     if (actualDispatch) {
       const shipment = {
+        dispatchedAt: actualDispatch,
         carrierName: current?.Tracking?.ServName || order.shipping_service_name,
         trackingNumber: current?.Tracking?.TrackingNumber,
         trackingUrl: current?.Tracking?.CombinedURL,
