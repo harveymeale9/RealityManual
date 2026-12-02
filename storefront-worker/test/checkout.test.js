@@ -197,6 +197,33 @@ test('Canadian postcodes are canonical before quote, payment, and saved BookVaul
   sqlite.close();
 });
 
+test('a four-digit French postcode is rejected before a quote or payment intent', async () => {
+  const { sqlite, env } = fixture();
+  let quoteCalls = 0;
+  let paymentCalls = 0;
+  const deps = {
+    quote: async () => { quoteCalls++; return totals; },
+    payments: () => ({ paymentIntents: { create: async () => { paymentCalls++; return { id: 'pi_fr', client_secret: 'secret' }; } } }),
+  };
+  const french = { ...body, country_code: 'FR', postal_code: '6930' };
+  const quote = await checkoutRoute(makeRequest('/api/shipping/calculate', french), env,
+    '/api/shipping/calculate', deps);
+  assert.equal(quote.status, 400);
+  assert.equal((await quote.json()).error, 'invalid_postal_code');
+  const payment = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', french), env,
+    '/api/checkout/create-payment-intent', deps);
+  assert.equal(payment.status, 400);
+  assert.equal((await payment.json()).fields.postal_code, 'Enter a French postal code with five digits.');
+  assert.equal(quoteCalls, 0);
+  assert.equal(paymentCalls, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 0);
+  const valid = await checkoutRoute(makeRequest('/api/shipping/calculate', { ...french, postal_code: '06930' }), env,
+    '/api/shipping/calculate', deps);
+  assert.equal(valid.status, 200);
+  assert.equal(quoteCalls, 1);
+  sqlite.close();
+});
+
 test('a signed-style paid webhook changes only the matching fully paid order', async () => {
   const { sqlite, env } = fixture();
   const create = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', body), env,

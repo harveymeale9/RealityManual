@@ -85,7 +85,7 @@ export async function checkoutRoute(request, env, path, { quote = calculateTotal
     const postcode = normalizePostalCode(country, body.postal_code);
     const quantity = normalizeQuantity(body.quantity);
     if (!/^[A-Z]{2}$/.test(country)) return json({ error: 'invalid_country_code', message: 'Please select a valid country.' }, 400);
-    if (!postcode) return json({ error: 'invalid_postal_code', message: country === 'CA' ? 'Enter a Canadian postal code in the format A1A 1A1.' : 'Please enter a postal/ZIP code.' }, 400);
+    if (!postcode) return json({ error: 'invalid_postal_code', message: country === 'CA' ? 'Enter a Canadian postal code in the format A1A 1A1.' : country === 'FR' ? 'Enter a French postal code with five digits.' : 'Please enter a postal/ZIP code.' }, 400);
     if (quantity === null) return json({ error: 'invalid_quantity', message: 'Quantity must be a whole number between 1 and 20.' }, 400);
     try {
       const baseTotals = await quote(env, country, postcode, quantity);

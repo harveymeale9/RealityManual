@@ -492,6 +492,8 @@
     else if (values.postal_code.length > POSTAL_MAX) errors.postal_code = `Must be ${POSTAL_MAX} characters or fewer.`;
     else if (values.country_code === 'CA' && !canadianPostalCode(values.postal_code)) {
       errors.postal_code = 'Enter a Canadian postal code in the format A1A 1A1.';
+    } else if (values.country_code === 'FR' && !/^\d{5}$/.test(values.postal_code.trim())) {
+      errors.postal_code = 'Enter a French postal code with five digits.';
     }
 
     return errors;

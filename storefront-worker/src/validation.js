@@ -12,7 +12,9 @@ export function normalizeQuantity(value) {
 export function normalizePostalCode(country, value) {
   if (typeof value !== 'string') return null;
   const postal = value.trim();
-  if (String(country).trim().toUpperCase() !== 'CA') return postal || null;
+  const code = String(country).trim().toUpperCase();
+  if (code === 'FR') return /^\d{5}$/.test(postal) ? postal : null;
+  if (code !== 'CA') return postal || null;
   const compact = postal.toUpperCase().replace(/[\s-]/g, '');
   return /^[A-Z][0-9][A-Z][0-9][A-Z][0-9]$/.test(compact)
     ? `${compact.slice(0, 3)} ${compact.slice(3)}` : null;
@@ -35,6 +37,10 @@ export function validateCheckoutInput(body = {}) {
   if (!errors.postal_code && typeof body.country_code === 'string' && body.country_code.trim().toUpperCase() === 'CA' &&
       !normalizePostalCode('CA', body.postal_code)) {
     errors.postal_code = 'Enter a Canadian postal code in the format A1A 1A1.';
+  }
+  if (!errors.postal_code && typeof body.country_code === 'string' && body.country_code.trim().toUpperCase() === 'FR' &&
+      !normalizePostalCode('FR', body.postal_code)) {
+    errors.postal_code = 'Enter a French postal code with five digits.';
   }
   if (normalizeQuantity(body.quantity) === null) errors.quantity = 'Quantity must be a whole number between 1 and 20.';
   if (body.review_request_opt_in !== undefined && typeof body.review_request_opt_in !== 'boolean') errors.review_request_opt_in = 'Review email preference must be true or false.';
