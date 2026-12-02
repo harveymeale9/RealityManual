@@ -15,6 +15,7 @@ Customer emails should make the person feel heard, give them the relevant verifi
 - Say what **we** are doing and when or how the customer will hear from us next. Give a date only if it is supportable. Never call a book shipped until dispatch is confirmed.
 - Keep it brief and personal. Sound warm and grateful, not scripted, defensive, or overexcited. Use the consistent book title, *The Reality Manual*, and no em dashes in customer-facing copy.
 - Do not introduce hypothetical problems or unnecessary reassurances. In particular, do **not** mention reordering, another payment, refunds, lost orders, or similar scenarios in a routine courtesy update when the customer has not raised them and no action is needed. Mention them only when directly relevant to the customer's question or a real action they must take. Do not imply that fixing our fulfillment problem could become their financial responsibility.
+- When a tracking date looks surprising, check its format and whether it is an event date or an actual delivery estimate before treating it as a delivery problem. Explain the convention warmly and without talking down to the customer: our England-based printer uses day/month/year dates, so an entry such as `01/12/2026` is a 1 December tracking update, not a January delivery promise. Do not ask the printer or carrier to investigate a date-format misunderstanding alone; escalate only if the parcel status or timing independently warrants it.
 
 ## Final check before approval or send
 
