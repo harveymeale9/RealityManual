@@ -2516,6 +2516,12 @@ function setup(options) {
       }
       const segments = segmentRange ? fullSegments.slice(segmentRange.start, segmentRange.end) : fullSegments;
       if (!segments.length) throw new Error('Every part of the recording is currently cut. Restore some transcript first.');
+      // A one-shot 4K recovery render would otherwise decode the remote
+      // recording from frame zero for every later cut. Seek the input first,
+      // then express only this shot's trim relative to that seek point.
+      const sourceSeekSeconds = master && options.fastSeekSingleSegment === true && segments.length === 1 &&
+        segments[0].type === 'source' && !project.roomTone && !(project.insertedClips || []).some(clip => clip.status === 'ready')
+        ? segments[0].start : 0;
       const audioCrossfadeSeconds = sourceAudioCrossfadeSeconds(project, segments);
       const contentDuration = segments.reduce(function (sum, segment) { return sum + segment.end - segment.start; }, 0);
       // Keep a deliberate programme-speed adjustment with the edit decisions,
@@ -2619,7 +2625,9 @@ function setup(options) {
         // camera-motion filter emits one output frame per input frame; without
         // this stage a 24/25 fps phone recording is later timestamped as
         // 29.97 fps and its visual stream ends well before its audio.
-        let videoFilter = '[' + inputIndex + ':v]trim=start=' + segment.start.toFixed(3) + ':end=' + segment.end.toFixed(3) + ',setpts=PTS-STARTPTS,fps=30000/1001';
+        const segmentInputStart = inputIndex === 0 ? segment.start - sourceSeekSeconds : segment.start;
+        const segmentInputEnd = inputIndex === 0 ? segment.end - sourceSeekSeconds : segment.end;
+        let videoFilter = '[' + inputIndex + ':v]trim=start=' + segmentInputStart.toFixed(3) + ':end=' + segmentInputEnd.toFixed(3) + ',setpts=PTS-STARTPTS,fps=30000/1001';
         if (layout === 'vertical' && Number(project.topCropFraction) > 0 && segment.type === 'source') {
           const topCropFraction = clamp(Number(project.topCropFraction), 0, 0.4);
           videoFilter += ",crop=w=iw:h='trunc(ih*(1-" + topCropFraction.toFixed(3) + ")/2)*2':x=0:y='ih-oh'";
@@ -2648,7 +2656,7 @@ function setup(options) {
         filters.push(videoFilter + '[v' + index + ']');
         if (!audioCrossfadeSeconds) {
           // Existing projects retain the original short anti-click fades.
-          let audioFilter = '[' + inputIndex + ':a]atrim=start=' + segment.start.toFixed(3) + ':end=' + segment.end.toFixed(3) + ',asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo';
+          let audioFilter = '[' + inputIndex + ':a]atrim=start=' + segmentInputStart.toFixed(3) + ':end=' + segmentInputEnd.toFixed(3) + ',asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo';
           if (segment.type === 'insert') {
             const balance = clipAudioBalance.get(segment.clipId);
             audioFilter += ',volume=' + balance.gainDb.toFixed(2) + 'dB,alimiter=limit=0.841395:level=false';
@@ -2706,7 +2714,9 @@ function setup(options) {
         if (!audioCrossfadeSeconds) filters.push('[' + finalAudioLabel + ']atempo=' + playbackSpeed.toFixed(6) + '[speda]');
       }
       let lastReportedProgress = -1;
-      const ffmpegInputs = ['-hide_banner', '-loglevel', 'error', '-y', '-filter_complex_threads', String(EDITOR_FFMPEG_THREADS), '-autorotate', '1', '-i', renderSourcePath];
+      const ffmpegInputs = ['-hide_banner', '-loglevel', 'error', '-y', '-filter_complex_threads', String(EDITOR_FFMPEG_THREADS), '-autorotate', '1'];
+      if (sourceSeekSeconds > 0) ffmpegInputs.push('-ss', sourceSeekSeconds.toFixed(3));
+      ffmpegInputs.push('-i', renderSourcePath);
       readyClips.forEach(function (clip) { ffmpegInputs.push('-i', insertedClipPath(id, clip.id)); });
       if (audioCrossfadeSeconds) ffmpegInputs.push('-i', crossfadedAudioPath);
       else if (roomTone) ffmpegInputs.push('-stream_loop', '-1', '-i', roomTonePath);
@@ -4328,6 +4338,7 @@ function setup(options) {
           omitOpeningPreroll: renderOptions.omitOpeningPreroll === true,
           omitOutro: renderOptions.omitOutro === true,
           segmentRange: renderOptions.segmentRange,
+          fastSeekSingleSegment: renderOptions.fastSeekSingleSegment === true,
           masterRateCap: renderOptions.masterRateCap });
       }
       if (!storage || !storage.configured || typeof storage.signedGetUrl !== 'function' || typeof storage.headKey !== 'function') {
@@ -4350,6 +4361,7 @@ function setup(options) {
           omitOpeningPreroll: renderOptions.omitOpeningPreroll === true,
           omitOutro: renderOptions.omitOutro === true,
           segmentRange: renderOptions.segmentRange,
+          fastSeekSingleSegment: renderOptions.fastSeekSingleSegment === true,
           masterRateCap: renderOptions.masterRateCap
         });
       } catch (error) {

@@ -106,6 +106,7 @@ async function main() {
             if (percent >= lastLogged + 10 || percent === 100) { log('Source ' + (i + 1) + ' shots ' + (start + 1) + '-' + end + ': ' + percent + '%'); lastLogged = percent; }
           }, {
             segmentRange: { start: start, end: end },
+            fastSeekSingleSegment: true,
             masterRateCap: '12M',
             omitOpeningPreroll: i !== 0 || start !== 0,
             omitOutro: i !== ids.length - 1 || end !== segmentCounts[i]
@@ -137,7 +138,9 @@ async function main() {
   }
   const duration = Number(probe.format.duration);
   if (Math.abs(duration - 2745.576) > 3) throw new Error('Joined video duration differs from the approved cut: ' + duration);
-  fs.renameSync(joined, destination);
+  // link(2) is an atomic no-overwrite publish even if an older recovery
+  // process reaches the same destination while this one is still running.
+  fs.linkSync(joined, destination);
   log('Verified 4K joined master ready: ' + destination + ' (' + duration.toFixed(3) + ' seconds)');
   snapshot.close();
   // The joined master is the durable output. Every file in this unique
