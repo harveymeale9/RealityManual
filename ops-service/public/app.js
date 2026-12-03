@@ -297,7 +297,7 @@
       badge.hidden = orderIssueCount === 0;
     });
     document.querySelectorAll('[data-order-issue-link]').forEach(function (link) {
-      link.title = orderIssueCount ? orderIssueCount + ' active order issue' + (orderIssueCount === 1 ? '' : 's') : 'Orders';
+      link.title = orderIssueCount ? orderIssueCount + ' new order issue' + (orderIssueCount === 1 ? '' : 's') : 'Orders';
     });
   }
 
@@ -316,6 +316,17 @@
     if (IS_REVIEWER) { ++orderIssueRequest; setOrderIssueCount(0); return; }
     refreshOrderIssueCount();
     orderIssueTimer = setInterval(refreshOrderIssueCount, 60000);
+  }
+
+  function acknowledgeVisibleOrderIssues(issues) {
+    if (!Array.isArray(issues)) return;
+    var request = ++orderIssueRequest;
+    fetch('/api/reports/order-issues/viewed', {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ issueIds: issues.map(function (issue) { return issue.id; }) })
+    }).then(function (response) { if (!response.ok) throw new Error('Could not acknowledge order issues'); return response.json(); })
+      .then(function (data) { if (request === orderIssueRequest) setOrderIssueCount(data.count); })
+      .catch(function () { refreshOrderIssueCount(); });
   }
 
   // One link per GROUP now, not per leaf tab — each links to its group's
@@ -537,7 +548,6 @@
     ]).then(function (results) {
         var data = results[0];
         var issueData = results[1];
-        if (issueData) setOrderIssueCount(issueData.count);
         if (currentTabId() !== 'orders') return;
         var orders = data.orders || [];
         function dateText(value) {
@@ -572,7 +582,7 @@
             '<div><span>Dispatched</span><strong>' + (summary.shipped || 0) + '</strong></div>' +
           '</div>' +
           '<section class="orders-active-issues"><h3>Active order issues · ' +
-            (issueData ? issueData.count : 'unavailable') + '</h3>' +
+            (issueData ? (issueData.activeCount == null ? issueData.issues.length : issueData.activeCount) : 'unavailable') + '</h3>' +
             (issueData ? (issueData.issues.length ? '<ul>' + issueData.issues.map(function (issue) {
               return '<li><strong>' + escapeHtml(issue.title) + '</strong> · #' + escapeHtml(issue.order_prefix.toUpperCase()) +
                 (issue.source === 'supplier' ? ' · supplier follow-up in progress' : ' · awaiting address or fulfillment resolution') + '</li>';
@@ -595,6 +605,7 @@
               (order.refund_email_sent ? ' · refund email sent' : '') + '</span></div></article>';
           }).join('') : '<p>No orders yet.</p>') + '</div></div>';
         panelMain.querySelector('#ordersRefresh').addEventListener('click', renderOrdersHealth);
+        if (issueData) acknowledgeVisibleOrderIssues(issueData.issues);
       }).catch(function () {
         if (currentTabId() === 'orders') panelMain.innerHTML = '<div class="orders-health"><h2>Orders</h2><p>Order health is temporarily unavailable. No order status has been changed.</p><button type="button" class="btn-secondary" id="ordersRefresh">Retry</button></div>';
         var retry = panelMain.querySelector('#ordersRefresh');

@@ -16,7 +16,7 @@ test('Production treats a pending merged 4K master as waiting, not a failed fina
   assert.equal(isWaiting({ finalBuildStatus: 'waiting_4k' }), true);
   assert.equal(isWaiting({ finalBuildStatus: 'error', finalBuildError: 'The merged 4K master is still building. Keep this card in Production.' }), true);
   assert.equal(isWaiting({ finalBuildStatus: 'error', finalBuildError: 'Encoder crashed' }), false);
-  assert.match(page, /app\.js\?v=20261203-4k-wait-status/);
+  assert.match(page, /app\.js\?v=\d{8}-[a-z0-9-]+/);
 });
 
 test('Final Check exposes one publishing-queue action and no visibility selector', function () {

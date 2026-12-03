@@ -1926,17 +1926,27 @@ app.get('/api/reports/orders-health', requireAuth, function (req, res) {
 app.get('/api/reports/order-issues', requireAuth, function (req, res) {
   try {
     const issues = orderIssues.list(getStorefrontReportDb(), excludedSalesOrderIds());
-    res.set('Cache-Control', 'no-store').json({ count: issues.length, issues: issues });
+    res.set('Cache-Control', 'no-store').json({ count: orderIssues.unseenCount(issues), activeCount: issues.length, issues: issues });
   } catch (error) {
     console.error('Order issue read failed:', error.message);
     res.status(503).json({ error: 'order_issues_unavailable' });
+  }
+});
+app.post('/api/reports/order-issues/viewed', requireAuth, function (req, res) {
+  try {
+    const issues = orderIssues.list(getStorefrontReportDb(), excludedSalesOrderIds());
+    const count = orderIssues.acknowledge(req.body && req.body.issueIds, issues);
+    res.set('Cache-Control', 'no-store').json({ count: count, activeCount: issues.length });
+  } catch (error) {
+    console.error('Order issue acknowledgement failed:', error.message);
+    res.status(503).json({ error: 'order_issue_acknowledgement_unavailable' });
   }
 });
 app.put('/api/reports/order-issues/:id/status', requireAuth, function (req, res) {
   if (!['open', 'resolved'].includes(req.body && req.body.status)) return res.status(400).json({ error: 'invalid_status' });
   if (!orderIssues.setStatus(req.params.id, req.body.status)) return res.status(404).json({ error: 'issue_not_found' });
   const issues = orderIssues.list(getStorefrontReportDb(), excludedSalesOrderIds());
-  res.set('Cache-Control', 'no-store').json({ count: issues.length, issues: issues });
+  res.set('Cache-Control', 'no-store').json({ count: orderIssues.unseenCount(issues), activeCount: issues.length, issues: issues });
 });
 app.get('/api/reports/sales-alerts', requireAuth, function (req, res) {
   try {
