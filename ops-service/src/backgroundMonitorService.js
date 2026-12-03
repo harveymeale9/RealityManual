@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 function clean(value, max) { return String(value == null ? '' : value).trim().slice(0, max || 100000); }
-function json(value, fallback) { try { return JSON.parse(value); } catch (error) { return fallback; } }
+function json(value, fallback) { if (value == null) return fallback; try { return JSON.parse(value); } catch (error) { return fallback; } }
 function now() { return new Date().toISOString(); }
 
 function validateRequest(input) {

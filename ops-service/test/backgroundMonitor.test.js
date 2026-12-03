@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const Database = require('better-sqlite3');
 const service = require('../src/backgroundMonitorService');
 
@@ -52,4 +55,34 @@ test('ready monitor pauses below its weekly credit floor and resumes later', asy
   assert.equal((await monitor.checkRow(db.prepare('SELECT * FROM background_monitors WHERE id=?').get(row.id))).status, 'triggered');
   assert.equal(queued.length, 1);
   monitor.close(); db.close();
+});
+
+test('file monitor handles a null first observation and wakes after size stabilizes', async function () {
+  const db = new Database(':memory:');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-file-monitor-'));
+  const file = path.join(directory, 'finished.mp4');
+  const queued = [];
+  const monitor = service.setup(db, {
+    autoStart: false,
+    getUsage: async function () { return { providers: [] }; },
+    enqueueContinuation: async function (item) { queued.push(item); return 'file-ready'; }
+  });
+  try {
+    const row = monitor.register({
+      kind: 'file', title: 'Wait for render', continuationPrompt: 'Check the render.',
+      config: { path: '/data/finished.mp4', minimumBytes: 3 }
+    });
+    db.prepare('UPDATE background_monitors SET config_json=? WHERE id=?')
+      .run(JSON.stringify({ path: file, minimumBytes: 3 }), row.id);
+    fs.writeFileSync(file, 'finished');
+    assert.equal((await monitor.checkRow(db.prepare('SELECT * FROM background_monitors WHERE id=?').get(row.id))).status, 'watching');
+    let current = db.prepare('SELECT * FROM background_monitors WHERE id=?').get(row.id);
+    assert.equal(current.last_error, null);
+    assert.equal(JSON.parse(current.result_json).observedSize, 8);
+    assert.equal((await monitor.checkRow(current)).status, 'triggered');
+    assert.equal(queued.length, 1);
+  } finally {
+    monitor.close(); db.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
