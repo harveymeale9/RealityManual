@@ -4195,8 +4195,9 @@
   }
 
   function isWaitingForMerged4kMaster(piece) {
-    return piece && piece.finalBuildStatus === 'error' &&
-      String(piece.finalBuildError || '').indexOf('The merged 4K master is still building.') === 0;
+    return piece && (piece.finalBuildStatus === 'waiting_4k' ||
+      (piece.finalBuildStatus === 'error' &&
+        String(piece.finalBuildError || '').indexOf('The merged 4K master is still building.') === 0));
   }
 
   function productionProgressHtml(piece) {
@@ -6136,8 +6137,9 @@
     var sendBtn = document.createElement('button');
     sendBtn.type = 'button';
     sendBtn.className = 'btn-primary btn-tiny';
-    sendBtn.textContent = 'Send to final check';
-    sendBtn.disabled = !canEditRow;
+    sendBtn.textContent = isWaitingForMerged4kMaster(p) ? '4K master rendering' : 'Send to final check';
+    sendBtn.disabled = !canEditRow || isWaitingForMerged4kMaster(p);
+    if (isWaitingForMerged4kMaster(p)) sendBtn.title = 'The 4K master is rendering and will move to Final Check automatically.';
     sendBtn.addEventListener('click', function () {
       // Doesn't move the piece to Final Check itself — Harvey's rule:
       // Final Check's preview has to already be the *real* video (audio

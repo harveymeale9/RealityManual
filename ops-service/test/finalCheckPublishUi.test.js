@@ -4,6 +4,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
+
+test('Production treats a pending merged 4K master as waiting, not a failed final build', function () {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const start = source.indexOf('function isWaitingForMerged4kMaster(');
+  const end = source.indexOf('function productionProgressHtml(', start);
+  assert.ok(start >= 0 && end > start);
+  const isWaiting = vm.runInNewContext(source.slice(start, end) + '\nisWaitingForMerged4kMaster');
+  assert.equal(isWaiting({ finalBuildStatus: 'waiting_4k' }), true);
+  assert.equal(isWaiting({ finalBuildStatus: 'error', finalBuildError: 'The merged 4K master is still building. Keep this card in Production.' }), true);
+  assert.equal(isWaiting({ finalBuildStatus: 'error', finalBuildError: 'Encoder crashed' }), false);
+  assert.match(page, /app\.js\?v=20261203-4k-wait-status/);
+});
 
 test('Final Check exposes one publishing-queue action and no visibility selector', function () {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
