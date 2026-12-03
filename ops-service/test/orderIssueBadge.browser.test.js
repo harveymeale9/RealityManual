@@ -1,0 +1,43 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+
+test('Orders badge and issue list show two active incidents on a laptop', async function (t) {
+  const publicRoot = path.join(__dirname, '..', 'public');
+  const server = http.createServer(function (req, res) {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/api/me') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true,"role":"admin"}');
+    if (url.pathname === '/api/reports/order-issues') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      count: 2, issues: [
+        { id: 'eu-customs-2026-12', title: 'EU customs dispatch hold', order_prefix: 'fb9e95a6', source: 'supplier' },
+        { id: 'fulfillment-c21c714d', title: 'Paid order needs fulfillment attention', order_prefix: 'c21c714d', source: 'storefront' }
+      ]
+    }));
+    if (url.pathname === '/api/reports/orders-health') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      summary: { paid_orders: 1, awaiting_bookvault: 1, overdue: 0, in_production: 0, shipped: 0 }, orders: []
+    }));
+    if (url.pathname.startsWith('/api/')) return res.writeHead(404).end();
+    const file = path.resolve(publicRoot, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    if (!file.startsWith(publicRoot + path.sep)) return res.writeHead(403).end();
+    fs.readFile(file, function (error, body) {
+      if (error) return res.writeHead(404).end();
+      const ext = path.extname(file);
+      res.writeHead(200, { 'Content-Type': ext === '.js' ? 'text/javascript' : ext === '.css' ? 'text/css' : 'text/html' }).end(body);
+    });
+  });
+  await new Promise(function (resolve) { server.listen(0, '127.0.0.1', resolve); });
+  t.after(function () { server.close(); });
+  const browser = await chromium.launch({ headless: true, executablePath: '/root/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--no-sandbox'] });
+  t.after(function () { browser.close(); });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  await page.goto('http://127.0.0.1:' + server.address().port + '/#orders');
+  await page.locator('[data-order-issue-badge]').first().waitFor({ state: 'visible' });
+  assert.equal(await page.locator('.panel-tab[data-order-issue-link] [data-order-issue-badge]').textContent(), '2');
+  assert.equal(await page.locator('.orders-active-issues li').count(), 2);
+  assert.match(await page.locator('.orders-active-issues').innerText(), /EU customs dispatch hold/);
+});

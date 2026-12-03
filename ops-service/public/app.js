@@ -51,6 +51,9 @@
   var salesAlertTimer = null;
   var salesAlertCount = 0;
   var salesAlertRequest = 0;
+  var orderIssueTimer = null;
+  var orderIssueCount = 0;
+  var orderIssueRequest = 0;
 
   // Nav hierarchy (Harvey's restructure, 2026-09-19): top level is just
   // Project Manager / Content Ops / Research / Analytics / Mailbox — the
@@ -287,6 +290,34 @@
     salesAlertTimer = setInterval(refreshSalesAlertCount, 60000);
   }
 
+  function setOrderIssueCount(value) {
+    orderIssueCount = Math.max(0, Number(value) || 0);
+    document.querySelectorAll('[data-order-issue-badge]').forEach(function (badge) {
+      badge.textContent = orderIssueCount > 99 ? '99+' : String(orderIssueCount);
+      badge.hidden = orderIssueCount === 0;
+    });
+    document.querySelectorAll('[data-order-issue-link]').forEach(function (link) {
+      link.title = orderIssueCount ? orderIssueCount + ' active order issue' + (orderIssueCount === 1 ? '' : 's') : 'Orders';
+    });
+  }
+
+  function refreshOrderIssueCount() {
+    if (IS_REVIEWER) return;
+    var request = ++orderIssueRequest;
+    fetch('/api/reports/order-issues', { credentials: 'include', cache: 'no-store' })
+      .then(function (response) { if (!response.ok) throw new Error('Order issues unavailable'); return response.json(); })
+      .then(function (data) { if (request === orderIssueRequest) setOrderIssueCount(data.count); })
+      .catch(function () {});
+  }
+
+  function syncOrderIssuePolling() {
+    clearInterval(orderIssueTimer);
+    orderIssueTimer = null;
+    if (IS_REVIEWER) { ++orderIssueRequest; setOrderIssueCount(0); return; }
+    refreshOrderIssueCount();
+    orderIssueTimer = setInterval(refreshOrderIssueCount, 60000);
+  }
+
   // One link per GROUP now, not per leaf tab — each links to its group's
   // first leaf (e.g. "Content Ops" -> #content-ops, which is the Content
   // Pipeline leaf), and is marked active whenever the current leaf is any
@@ -298,11 +329,14 @@
     panelTabs.innerHTML = groups.map(function (g) {
       var ids = g.tabs.map(function (t) { return t.id; });
       return '<a href="#' + ids[0] + '" class="panel-tab" data-tabs="' + ids.join(',') + '"' +
-        (g.label === 'Analytics' ? ' data-sales-alert-link' : '') + '>' + g.label +
+        (g.label === 'Analytics' ? ' data-sales-alert-link' : '') +
+        (g.label === 'Orders' ? ' data-order-issue-link' : '') + '>' + g.label +
         (g.label === 'Analytics' ? '<span class="sales-alert-badge" data-sales-alert-badge hidden></span>' : '') +
+        (g.label === 'Orders' ? '<span class="sales-alert-badge" data-order-issue-badge hidden></span>' : '') +
         (g.label === 'Mailbox' ? '<span class="reader-form-counts" id="readerFormCounts" aria-label="New reader forms" hidden></span>' : '') + '</a>';
     }).join('');
     setSalesAlertCount(salesAlertCount);
+    setOrderIssueCount(orderIssueCount);
   }
 
   // Secondary strip shown under the top tabs whenever the active group has
@@ -494,9 +528,16 @@
 
   function renderOrdersHealth() {
     panelMain.innerHTML = '<div class="orders-health"><div class="eyebrow">Live storefront database</div><h2>Orders</h2><p>Loading payment and BookVault status…</p></div>';
-    fetch('/api/reports/orders-health', { credentials: 'include', cache: 'no-store' })
-      .then(function (res) { if (!res.ok) throw new Error('orders_status_' + res.status); return res.json(); })
-      .then(function (data) {
+    Promise.all([
+      fetch('/api/reports/orders-health', { credentials: 'include', cache: 'no-store' })
+        .then(function (res) { if (!res.ok) throw new Error('orders_status_' + res.status); return res.json(); }),
+      fetch('/api/reports/order-issues', { credentials: 'include', cache: 'no-store' })
+        .then(function (res) { if (!res.ok) throw new Error('issues_status_' + res.status); return res.json(); })
+        .catch(function () { return null; })
+    ]).then(function (results) {
+        var data = results[0];
+        var issueData = results[1];
+        if (issueData) setOrderIssueCount(issueData.count);
         if (currentTabId() !== 'orders') return;
         var orders = data.orders || [];
         function dateText(value) {
@@ -530,7 +571,13 @@
             '<div><span>BookVault active</span><strong>' + (summary.in_production || 0) + '</strong></div>' +
             '<div><span>Dispatched</span><strong>' + (summary.shipped || 0) + '</strong></div>' +
           '</div>' +
-          '<p class="orders-note">A BookVault payment draft can be normal while its scheduled card payment runs. “BookVault active” means production was verified; storefront orders are accepted before that. Genuine rejections are retried and flagged to Harvey. Refunds require a verified safe BookVault state.</p>' +
+          '<section class="orders-active-issues"><h3>Active order issues · ' +
+            (issueData ? issueData.count : 'unavailable') + '</h3>' +
+            (issueData ? (issueData.issues.length ? '<ul>' + issueData.issues.map(function (issue) {
+              return '<li><strong>' + escapeHtml(issue.title) + '</strong> · #' + escapeHtml(issue.order_prefix.toUpperCase()) +
+                (issue.source === 'supplier' ? ' · supplier follow-up in progress' : ' · awaiting address or fulfillment resolution') + '</li>';
+            }).join('') + '</ul>' : '<p>No active order issues.</p>') : '<p>Issue count is temporarily unavailable; refresh to retry.</p>') + '</section>' +
+          '<p class="orders-note">A supplier payment draft can be normal while its scheduled card payment runs. “BookVault active” means production was verified; storefront orders are accepted before that. Genuine rejections are investigated privately and escalated only when needed. Refunds require a verified safe supplier state.</p>' +
           '<div class="orders-list">' + (orders.length ? orders.map(function (order) {
             var code = '#' + String(order.id || '').slice(0, 8).toUpperCase();
             var tone = order.overdue ? ' overdue' : order.awaiting_bookvault ? ' pending' : order.order_status === 'REFUNDED' ? ' refunded' : '';
@@ -1628,6 +1675,7 @@
     renderTabs();
     syncCommentAlertPolling();
     syncSalesAlertPolling();
+    syncOrderIssuePolling();
     if (IS_REVIEWER && editorUnreadTimer) {
       clearInterval(editorUnreadTimer);
       editorUnreadTimer = null;

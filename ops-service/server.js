@@ -56,6 +56,7 @@ const publishingQueue = require('./src/publishingQueue');
 const videoEditorService = require('./src/videoEditorService');
 const productionAudioPreviewService = require('./src/productionAudioPreviews');
 const salesAlertService = require('./src/salesAlertService');
+const orderIssueService = require('./src/orderIssueService');
 const productionVideoPreviewService = require('./src/productionVideoPreview');
 const editorRetakeAnalysis = require('./src/editorRetakeAnalysis');
 const editorTranscriptSampling = require('./src/editorTranscriptSampling');
@@ -1586,6 +1587,7 @@ const salesAlerts = salesAlertService.setup({
   paidOrderIds: function () { return storefrontReporting.paidOrderIds(getStorefrontReportDb(), excludedSalesOrderIds()); },
   baselineOrderIds: function () { return storefrontReporting.paidOrderIds(getStorefrontReportDb()); }
 });
+const orderIssues = orderIssueService.setup(db);
 // Establish the baseline at deployment, not on Harvey's next visit. Existing
 // orders are not retroactively labelled new, but later paid orders are.
 try { salesAlerts.initialize(); }
@@ -1919,6 +1921,21 @@ app.get('/api/reports/orders-health', requireAuth, function (req, res) {
     console.error('Orders health read failed:', error.message);
     res.status(503).json({ error: 'orders_health_unavailable' });
   }
+});
+app.get('/api/reports/order-issues', requireAuth, function (req, res) {
+  try {
+    const issues = orderIssues.list(getStorefrontReportDb(), excludedSalesOrderIds());
+    res.set('Cache-Control', 'no-store').json({ count: issues.length, issues: issues });
+  } catch (error) {
+    console.error('Order issue read failed:', error.message);
+    res.status(503).json({ error: 'order_issues_unavailable' });
+  }
+});
+app.put('/api/reports/order-issues/:id/status', requireAuth, function (req, res) {
+  if (!['open', 'resolved'].includes(req.body && req.body.status)) return res.status(400).json({ error: 'invalid_status' });
+  if (!orderIssues.setStatus(req.params.id, req.body.status)) return res.status(404).json({ error: 'issue_not_found' });
+  const issues = orderIssues.list(getStorefrontReportDb(), excludedSalesOrderIds());
+  res.set('Cache-Control', 'no-store').json({ count: issues.length, issues: issues });
 });
 app.get('/api/reports/sales-alerts', requireAuth, function (req, res) {
   try {
