@@ -8,18 +8,20 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   bb432c6..4d363ef  main       -> origin/main
+   4d363ef..58a6835  main       -> origin/main
 + git merge --ff-only origin/main
-Updating bb432c6..4d363ef
+Updating 4d363ef..58a6835
 Fast-forward
- CLAUDE.md                                    |   6 +
- ops-service/.ci/last-run.log                 | 164 ++++++++++++++++++++++++---
- ops-service/public/app.js                    |  10 +-
- ops-service/public/index.html                |   2 +-
- ops-service/test/finalCheckPublishUi.test.js |  14 +++
- 5 files changed, 178 insertions(+), 18 deletions(-)
+ CLAUDE.md                                     |   4 +
+ ops-service/.ci/last-run.log                  | 172 +++-----------------------
+ ops-service/public/app.js                     |   8 +-
+ ops-service/public/index.html                 |   4 +-
+ ops-service/public/style.css                  |  13 +-
+ ops-service/test/projectManagerLayout.test.js |  38 ++++++
+ 6 files changed, 72 insertions(+), 167 deletions(-)
+ create mode 100644 ops-service/test/projectManagerLayout.test.js
 ++ git rev-parse HEAD
-+ NEW_HEAD=4d363ef8ad797ce147cc1e5d22eb52d1a0f34fad
++ NEW_HEAD=58a6835a725ace3a2ec8c4be4cadea2874e92c1a
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -32,12 +34,12 @@ Already up to date.
 + NEEDS_REBUILD=1
 + '[' -n bb432c6cd5dc0aec829b4b8056f933262ef1eaa5 ']'
 + git cat-file -e 'bb432c6cd5dc0aec829b4b8056f933262ef1eaa5^{commit}'
-++ git diff --name-only bb432c6cd5dc0aec829b4b8056f933262ef1eaa5 4d363ef8ad797ce147cc1e5d22eb52d1a0f34fad -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
+++ git diff --name-only bb432c6cd5dc0aec829b4b8056f933262ef1eaa5 58a6835a725ace3a2ec8c4be4cadea2874e92c1a -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
 + '[' -z '' ']'
 + NEEDS_REBUILD=0
 + '[' 0 = 1 ']'
 + '[' 0 = 0 ']'
-+ echo 'no backend changes between bb432c6cd5dc0aec829b4b8056f933262ef1eaa5 and 4d363ef8ad797ce147cc1e5d22eb52d1a0f34fad — already live via git pull, skipping rebuild/restart'
-no backend changes between bb432c6cd5dc0aec829b4b8056f933262ef1eaa5 and 4d363ef8ad797ce147cc1e5d22eb52d1a0f34fad — already live via git pull, skipping rebuild/restart
++ echo 'no backend changes between bb432c6cd5dc0aec829b4b8056f933262ef1eaa5 and 58a6835a725ace3a2ec8c4be4cadea2874e92c1a — already live via git pull, skipping rebuild/restart'
+no backend changes between bb432c6cd5dc0aec829b4b8056f933262ef1eaa5 and 58a6835a725ace3a2ec8c4be4cadea2874e92c1a — already live via git pull, skipping rebuild/restart
 + exit 0
 ssh exit code: 0
