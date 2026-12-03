@@ -72,6 +72,7 @@ const youtubeClickthrough = require('./src/youtubeClickthrough');
 const longformProfitEstimate = require('./src/longformProfitEstimate');
 const tiktokPublicMetrics = require('./src/tiktokPublicMetrics');
 const finalReviewPreviewService = require('./src/finalReviewPreview');
+const finalReviewHandoff = require('./src/finalReviewHandoff');
 const queuedMediaArchiver = require('./src/queuedMediaArchiver');
 const { maskCaption } = require('./public/lib/captionMask');
 
@@ -119,7 +120,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const FINAL_VIDEO_SUFFIX = '-final';
 const FINAL_REVIEW_SUFFIX = '-final-review';
-const finalReviewPreview = finalReviewPreviewService.setup();
+const finalReviewPreview = finalReviewPreviewService.setup({ onSettled: recordFinalReviewResult });
 function finalReviewPath(id) { return path.join(UPLOADS_DIR, 'videos', id + FINAL_REVIEW_SUFFIX); }
 function finalReviewPicturePath(piece) {
   return piece && piece.editorProjectId === piece.id ? path.join(DATA_DIR, 'editor', piece.id, 'render.mp4') : '';
@@ -3121,21 +3122,30 @@ async function sendEditorProjectToProduction(input) {
 // stuck job this time (§146), a genuinely still-processing one that
 // simply hadn't been gated from view.
 //
-// Fix: a piece only ever reaches Final Check once *both* jobs have
-// settled — finalBuildStatus is 'done' AND analysisStatus is no longer
+// A piece only reaches Final Check once all three jobs have settled —
+// finalBuildStatus is 'done', the review copy is ready, AND analysisStatus is no longer
 // 'pending'/'running' (i.e. 'done' or 'error' — analysis failing doesn't
 // block Final Check, only analysis still being *in progress* does).
-// Called from the completion of both jobs, in both their success and
-// error paths, so whichever job finishes second is the one that actually
-// flips the stage — the common case (analysis already resolved by the
-// time Harvey finishes editing and clicks send) behaves exactly as
-// before, zero added delay.
+// Called from analysis and review completion; whichever finishes last flips
+// the stage. A failed review leaves the card in Production for retry.
+function recordFinalReviewResult(id, result) {
+  const piece = getPieceRecord(id);
+  if (!piece || piece.stage !== 'in_production' || piece.finalBuildStatus !== 'done') return;
+  const status = result.status === 'ready' || result.status === 'preparing' ? result.status : 'error';
+  const error = status === 'error' ? (result.message || 'Review copy is unavailable.') : '';
+  if (piece.finalReviewStatus !== status || (piece.finalReviewError || '') !== error) {
+    updatePieceFields(id, { finalReviewStatus: status, finalReviewError: error });
+  }
+  if (status === 'ready') maybeAdvanceToFinalCheck(id);
+}
+
 function maybeAdvanceToFinalCheck(id) {
   const piece = getPieceRecord(id);
   if (!piece) return;
-  if (piece.stage !== 'in_production') return; // already moved on, or never got this far
-  if (piece.finalBuildStatus !== 'done') return;
-  if (piece.analysisStatus === 'pending' || piece.analysisStatus === 'running') return;
+  // Keep the card in Production until the owner can actually play it.
+  const reviewFresh = finalReviewPreview.fresh(
+    path.join(UPLOADS_DIR, 'videos', id + FINAL_VIDEO_SUFFIX), finalReviewPath(id));
+  if (!finalReviewHandoff.canAdvance(piece, reviewFresh)) return;
   piece.stage = 'final_check';
   piece.updatedAt = new Date().toISOString();
   savePieceRecord(piece);
@@ -3147,6 +3157,20 @@ function maybeAdvanceToFinalCheck(id) {
       console.warn('Final Check description preparation failed for ' + id + ':', String(error.message || error).slice(0, 300));
     });
   });
+}
+
+async function resumePendingFinalReviews() {
+  // A service restart can interrupt a review transcode. The full-resolution
+  // final remains safe; resume one small review at a time before handoff.
+  for (const piece of allPieceRecords()) {
+    if (piece.stage !== 'in_production' || piece.finalBuildStatus !== 'done' ||
+        piece.finalReviewStatus === 'error') continue;
+    const source = path.join(UPLOADS_DIR, 'videos', piece.id + FINAL_VIDEO_SUFFIX);
+    const result = finalReviewPreview.start(piece.id, source, finalReviewPath(piece.id), finalReviewPicturePath(piece));
+    recordFinalReviewResult(piece.id, result);
+    const job = finalReviewPreview.jobs.get(piece.id);
+    if (job) await job;
+  }
 }
 
 // A hung analysis job (transcription or the model matching call
@@ -3264,7 +3288,9 @@ app.get('/api/videos/:id/final-review-status', requireAuthOrReviewer, function (
       if (review.size > 1024) return res.json({ status: 'ready', version: Math.round(review.mtimeMs) + '-' + review.size });
     } catch (error) { /* Keep the missing status visible if the local review was lost. */ }
   }
-  res.json(finalReviewPreview.start(id, source, finalReviewPath(id), finalReviewPicturePath(piece)));
+  const result = finalReviewPreview.start(id, source, finalReviewPath(id), finalReviewPicturePath(piece));
+  recordFinalReviewResult(id, result);
+  res.json(result);
 });
 app.post('/api/videos/:id/final-review-retry', requireAuthOrReviewer, function (req, res) {
   const id = req.params.id;
@@ -3272,7 +3298,9 @@ app.post('/api/videos/:id/final-review-retry', requireAuthOrReviewer, function (
   if (!piece) return res.status(404).json({ error: 'not_found' });
   if (req.sessionRole === 'youtube-reviewer' && !pieceOwnedByReviewer(id)) return res.status(403).json({ error: 'forbidden' });
   const source = path.join(UPLOADS_DIR, 'videos', id + FINAL_VIDEO_SUFFIX);
-  res.json(finalReviewPreview.retry(id, source, finalReviewPath(id), finalReviewPicturePath(piece)));
+  const result = finalReviewPreview.retry(id, source, finalReviewPath(id), finalReviewPicturePath(piece));
+  recordFinalReviewResult(id, result);
+  res.json(result);
 });
 
 // requireAuthOrReviewer added here (this route previously had no auth
@@ -3391,18 +3419,15 @@ async function executeBuildFinalVideo(id) {
     latest.finalBuildStatus = 'done';
     latest.finalBuildProgress = 100;
     latest.finalBuildStep = 'complete';
+    latest.finalReviewStatus = 'preparing';
+    latest.finalReviewError = '';
     latest.finalAudioMix = mixResult.mode === 'legacy_percent'
       ? { mode: mixResult.mode, ambientMusicVolumePercent: mixProfile.legacyPercent, builtAt: new Date().toISOString() }
       : { mode: mixResult.mode, dialogueLufsTarget: mixProfile.dialogueLufs,
         musicBelowDialogueDb: mixProfile.musicBelowDialogueDb, truePeakDbtp: mixProfile.truePeakDbtp,
         duckingEnabled: mixProfile.duckingEnabled, builtAt: new Date().toISOString() };
     if (musicDipRanges.length) latest.finalAudioMix.musicDipRanges = musicDipRanges;
-    // Stage only actually advances once analysis has also settled — see
-    // maybeAdvanceToFinalCheck's own comment. In the common case (analysis
-    // already finished by the time this build completes) this behaves
-    // exactly like the old unconditional `latest.stage = 'final_check'`
-    // did; it only actually holds back the transition when analysis is
-    // still genuinely in progress.
+    // Stage advances only after analysis and the playable review are ready.
     latest.updatedAt = new Date().toISOString();
     savePieceRecord(latest);
     // Prepare the small review rendition in the background. It is never a
@@ -6053,6 +6078,9 @@ function recoverInflightVideoJobs() {
 
 const httpServer = app.listen(PORT, function () {
   console.log('rm-ops-service listening on ' + PORT);
+  resumePendingFinalReviews().catch(function (error) {
+    console.error('Final review resume failed:', error.message);
+  });
   const pausedTiktokPieces = pauseUnpublishedTiktokWork();
   if (pausedTiktokPieces) console.log('TikTok owner pause: removed unpublished destinations from ' + pausedTiktokPieces + ' piece(s)');
   const pausedFacebookPieces = pauseUnpublishedFacebookShortWork();

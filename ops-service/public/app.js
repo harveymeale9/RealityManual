@@ -4274,13 +4274,20 @@
     } else if (status === 'error') {
       label = 'Final video build failed';
       detail = 'Open Content Production to retry.';
+    } else if (status === 'done' && piece.finalReviewStatus === 'error') {
+      label = 'Final Check review copy failed';
+      detail = 'Open Content Production to retry the review copy.';
+    } else if (status === 'done' && piece.finalReviewStatus !== 'ready') {
+      label = 'Preparing playable Final Check review…';
+      detail = 'The full-resolution final is safe; this card stays here until review playback is ready.';
     } else if (status === 'done' && analyzing) {
       label = 'Final video ready';
       detail = 'Finishing transcription and title matching…';
     } else if (analyzing) label = 'Transcribing and matching title…';
     if (!label) return '';
     var busy = status === 'pending' || status === 'running';
-    return '<div class="card-processing' + (status === 'error' && !isWaitingForMerged4kMaster(piece) ? ' error' : '') + '" role="status" aria-live="polite"' +
+    return '<div class="card-processing' + ((status === 'error' && !isWaitingForMerged4kMaster(piece)) ||
+      (status === 'done' && piece.finalReviewStatus === 'error') ? ' error' : '') + '" role="status" aria-live="polite"' +
       (status === 'error' && !isWaitingForMerged4kMaster(piece) && piece.finalBuildError ? ' title="' + escapeHtml(piece.finalBuildError) + '"' : '') + '>' +
       '<span class="card-processing-heading"><span class="card-processing-indicator" aria-hidden="true"></span>' + escapeHtml(label) + '</span>' +
       (detail ? '<span class="card-processing-detail">' + escapeHtml(detail) + '</span>' : '') +
@@ -5611,6 +5618,28 @@
       buildErr.className = 'upload-row-status upload-row-status-error';
       buildErr.textContent = 'Final video build failed (' + (p.finalBuildError || 'unknown error') + ') — try Send to final check again.';
       titleId.appendChild(buildErr);
+    } else if (p.finalBuildStatus === 'done' && p.finalReviewStatus === 'error') {
+      var reviewErr = document.createElement('div');
+      reviewErr.className = 'upload-row-status upload-row-status-error';
+      reviewErr.textContent = 'Final video is ready, but its review copy failed. ' + (p.finalReviewError || '');
+      var retryReview = document.createElement('button');
+      retryReview.type = 'button';
+      retryReview.className = 'btn-secondary btn-tiny';
+      retryReview.textContent = 'Retry review copy';
+      retryReview.addEventListener('click', function () {
+        retryReview.disabled = true;
+        fetch('/api/videos/' + encodeURIComponent(p.id) + '/final-review-retry', { method: 'POST', credentials: 'include' })
+          .then(function (response) { if (!response.ok) throw new Error('Retry failed'); return response.json(); })
+          .then(function () { p.finalReviewStatus = 'preparing'; maybeStartAnalysisPolling(); reviewErr.textContent = 'Preparing playable Final Check review…'; })
+          .catch(function () { retryReview.disabled = false; });
+      });
+      reviewErr.appendChild(retryReview);
+      titleId.appendChild(reviewErr);
+    } else if (p.finalBuildStatus === 'done' && p.finalReviewStatus !== 'ready') {
+      var waitingOnReview = document.createElement('div');
+      waitingOnReview.className = 'upload-row-status';
+      waitingOnReview.textContent = 'Final video ready — preparing playable Final Check review…';
+      titleId.appendChild(waitingOnReview);
     } else if (p.finalBuildStatus === 'done' && (p.analysisStatus === 'pending' || p.analysisStatus === 'running')) {
       // Real bug Harvey hit (2026-09-20): a piece used to move into Final
       // Check — fully interactive video, playable right away — the moment
@@ -6185,24 +6214,15 @@
     var sendBtn = document.createElement('button');
     sendBtn.type = 'button';
     sendBtn.className = 'btn-primary btn-tiny';
-    sendBtn.textContent = isWaitingForMerged4kMaster(p) ? '4K master rendering' : 'Send to final check';
-    sendBtn.disabled = !canEditRow || isWaitingForMerged4kMaster(p);
+    sendBtn.textContent = isWaitingForMerged4kMaster(p) ? '4K master rendering' :
+      p.finalBuildStatus === 'done' && p.finalReviewStatus === 'preparing' ? 'Preparing review copy' : 'Send to final check';
+    sendBtn.disabled = !canEditRow || isWaitingForMerged4kMaster(p) ||
+      p.finalBuildStatus === 'pending' || p.finalBuildStatus === 'running' ||
+      (p.finalBuildStatus === 'done' && p.finalReviewStatus === 'preparing');
     if (isWaitingForMerged4kMaster(p)) sendBtn.title = 'The 4K master is rendering and will move to Final Check automatically.';
     sendBtn.addEventListener('click', function () {
-      // Doesn't move the piece to Final Check itself — Harvey's rule:
-      // Final Check's preview has to already be the *real* video (audio
-      // spliced in), not the raw upload, so this only kicks off that
-      // build server-side, which flips the stage itself once it actually
-      // finishes (server.js's runBuildFinalVideo). But the row itself
-      // shoots off the instant this click fires rather than sitting
-      // around showing a "Building…" state — the fetch to kick off the
-      // build is fire-and-forget (not awaited), so the row's own
-      // instant-tick-and-remove animation plays immediately, not once the
-      // real ffmpeg job (which can take a while) eventually finishes. If
-      // the build later fails, the poller below (which keeps tracking
-      // this piece's finalBuildStatus regardless of whether its row is
-      // still on screen) brings the row back via a full list rebuild so
-      // the failure isn't silently lost.
+      // Stay in Production throughout both the final build and review-copy
+      // encode. Only the server moves the card once it is actually playable.
       if (sendBtn.disabled) return;
       sendBtn.disabled = true;
       sendBtn.textContent = '✓ Sent';
@@ -6211,7 +6231,7 @@
       Store.put('pieces', p).then(function () {
         fetch('/api/videos/' + encodeURIComponent(p.id) + '/build-final', { method: 'POST', credentials: 'include' }).catch(function () {});
         maybeStartAnalysisPolling();
-        removeUploadRowAnimated(p.id);
+        refreshUploadRowHeadById(p.id);
       }).catch(function () {
         sendBtn.disabled = false;
         sendBtn.textContent = 'Send to final check';
@@ -6226,7 +6246,7 @@
     returnBtn.className = 'btn-secondary btn-tiny';
     returnBtn.textContent = 'Back to Editor';
     var hasEditorSource = p.editorProjectId === p.id;
-    returnBtn.disabled = !canEditRow || !hasEditorSource || p.finalBuildStatus === 'pending' || p.finalBuildStatus === 'running';
+    returnBtn.disabled = !canEditRow || !hasEditorSource || p.finalBuildStatus === 'pending' || p.finalBuildStatus === 'running' || p.finalReviewStatus === 'preparing';
     if (!hasEditorSource) returnBtn.title = 'This upload has no retained Editor recording.';
     else if (p.finalBuildStatus === 'pending' || p.finalBuildStatus === 'running') returnBtn.title = 'Wait for the final build to finish.';
     var returnError = document.createElement('span');
@@ -6383,20 +6403,19 @@
   // guards against any other way it could happen too) would otherwise sit
   // in `waiting` forever, polling every 3s indefinitely and re-rendering
   // the whole board every tick for no reason — which is what Harvey
-  // actually saw as a repeating video/thumbnail flicker on a Final Check
-  // card he hadn't touched. No real analysis/build job takes anywhere
-  // close to this long, so anything still "pending"/"running" this much
-  // later is stuck, not slow.
+  // saw as a repeating video/thumbnail flicker. Analysis/build jobs have
+  // a short stale limit; a long-running review encode has a separate bound.
   var STUCK_JOB_TIMEOUT_MS = 5 * 60 * 1000;
   function maybeStartAnalysisPolling() {
     var waiting = Object.keys(pieces).filter(function (id) {
       var p = pieces[id];
       if (!p.hasVideo) return false;
+      var reviewPending = p.stage === 'in_production' && p.finalBuildStatus === 'done' && p.finalReviewStatus === 'preparing';
       var isPending = p.analysisStatus === 'pending' || p.analysisStatus === 'running' ||
         p.finalBuildStatus === 'pending' || p.finalBuildStatus === 'running';
-      if (!isPending) return false;
+      if (!isPending && !reviewPending) return false;
       var age = Date.now() - new Date(p.updatedAt || p.createdAt || 0).getTime();
-      return age < STUCK_JOB_TIMEOUT_MS;
+      return reviewPending ? age < 6 * 60 * 60 * 1000 : age < STUCK_JOB_TIMEOUT_MS;
     });
     if (!waiting.length) { clearTimeout(analysisPollTimer); analysisPollTimer = null; return; }
     if (analysisPollTimer) return;
@@ -6451,7 +6470,8 @@
             var localManualTitles = existing.ytTitlesManuallyEdited === true;
             var remoteManualTitles = r.ytTitlesManuallyEdited === true;
             ['analysisStatus', 'analysisError', 'analysisMatchedPieceId', 'transcript',
-             'finalBuildStatus', 'finalBuildError', 'finalBuildProgress', 'finalBuildStep', 'stage', 'updatedAt', '_recordVersion'
+             'finalBuildStatus', 'finalBuildError', 'finalBuildProgress', 'finalBuildStep',
+             'finalReviewStatus', 'finalReviewError', 'stage', 'updatedAt', '_recordVersion'
             ].forEach(function (k) { if (k in r) existing[k] = r[k]; });
             // An old poll response containing generated suggestions must not
             // clobber a title currently being typed. A manual choice from the
@@ -6485,11 +6505,9 @@
           if (currentTabId() !== 'upload-files') return;
           if (wasInProduction && r.stage !== 'in_production') {
             removeUploadRowAnimated(r.id);
-          } else if (r.finalBuildStatus === 'error' && !uploadRows.querySelector('.upload-row[data-id="' + r.id + '"]')) {
-            // The row was already removed by "Send to final check"'s own
-            // instant-tick animation (it doesn't wait for the build to
-            // finish) — if the build then actually failed, bring the row
-            // back so the failure isn't silently lost off-screen.
+          } else if (r.finalBuildStatus === 'error' || r.finalReviewStatus === 'error') {
+            // Rebuild controls so a failed final or review copy has an
+            // enabled retry action; the card never left Production.
             needsFullRebuild = true;
           } else {
             refreshUploadRowHeadById(r.id);

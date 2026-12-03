@@ -65,6 +65,7 @@ function fresh(source, output) {
 }
 
 function setup(options) {
+  const onSettled = options && options.onSettled;
   const run = options && options.run || function (source, output, picture) {
     return new Promise(function (resolve, reject) {
       const child = spawn('ffmpeg', ffmpegArgs(source, output, picture), { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -119,6 +120,20 @@ function setup(options) {
     }).finally(function () {
       fs.rm(temp, { force: true }, function () {});
       jobs.delete(id);
+      if (onSettled) {
+        let result;
+        if (errors.has(id)) result = { status: 'error', message: errors.get(id) };
+        else if (reviewIsFresh(source, output)) {
+          const stat = fs.statSync(output);
+          result = { status: 'ready', version: Math.round(stat.mtimeMs) + '-' + stat.size };
+        } else {
+          const message = 'Review copy did not pass playback verification.';
+          errors.set(id, message);
+          result = { status: 'error', message: message };
+        }
+        try { onSettled(id, result); }
+        catch (error) { console.error('Review handoff failed for ' + id + ':', error.message); }
+      }
     });
     jobs.set(id, job);
     return { status: 'preparing' };

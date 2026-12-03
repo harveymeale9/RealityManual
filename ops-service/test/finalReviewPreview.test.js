@@ -44,11 +44,12 @@ test('review encode failures do not damage the publish master and are retryable'
       '-t', '1', '-c:v', 'libx264', '-threads', '2', '-pix_fmt', 'yuv420p', '-y', source]);
     const sourceBytes = fs.readFileSync(source);
     let attempts = 0;
+    const settled = [];
     const service = preview.setup({ run: async function (_source, temp) {
       attempts++;
       if (attempts === 1) throw new Error('test encode failure');
       fs.copyFileSync(source, temp);
-    } });
+    }, onSettled: function (_id, result) { settled.push(result.status); } });
     service.start('piece', source, output);
     await service.jobs.get('piece');
     assert.equal(service.start('piece', source, output).status, 'error');
@@ -56,6 +57,26 @@ test('review encode failures do not damage the publish master and are retryable'
     assert.equal(service.retry('piece', source, output).status, 'preparing');
     await service.jobs.get('piece');
     assert.equal(service.start('piece', source, output).status, 'ready');
+    assert.deepEqual(settled, ['error', 'ready']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('review completion reports ready only after the copy is available', async function () {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-final-review-handoff-'));
+  try {
+    const source = path.join(dir, 'publish.mp4');
+    const output = path.join(dir, 'review.mp4');
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=lime:size=320x180:rate=25',
+      '-t', '1', '-c:v', 'libx264', '-threads', '2', '-pix_fmt', 'yuv420p', '-y', source]);
+    const events = [];
+    const service = preview.setup({ onSettled: function (_id, result) {
+      events.push({ status: result.status, exists: fs.existsSync(output) });
+    } });
+    assert.equal(service.start('piece', source, output).status, 'preparing');
+    await service.jobs.get('piece');
+    assert.deepEqual(events, [{ status: 'ready', exists: true }]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
