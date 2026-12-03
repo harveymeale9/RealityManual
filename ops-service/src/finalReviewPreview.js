@@ -7,14 +7,28 @@ const { spawn, execFileSync } = require('child_process');
 
 // This is only a lightweight viewing copy. Publishing always uses <id>-final.
 // Copying the AAC stream means the audio Harvey checks is bit-for-bit the
-// mastered audio in that publish file, even though the picture is 720p.
+// mastered audio in that publish file. Long reviews use 480p to keep their
+// encode and browser playback costs reasonable.
+function reviewHeightForDuration(duration) {
+  return Number(duration) > 20 * 60 ? 480 : 720;
+}
+
+function sourceDuration(source) {
+  try {
+    return Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration',
+      '-of', 'default=noprint_wrappers=1:nokey=1', source], { timeout: 10000 }).toString().trim());
+  } catch (error) { return NaN; }
+}
+
 function ffmpegArgs(source, output, picture) {
+  const height = reviewHeightForDuration(sourceDuration(source));
+  const width = height === 480 ? 854 : 1280;
   return [
     '-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', picture || source,
     ...(picture ? ['-i', source] : []),
     '-map', '0:v:0', '-map', picture ? '1:a:0?' : '0:a:0?', '-sn', '-dn',
     ...(picture ? ['-c:v', 'copy'] : [
-      '-vf', 'scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2',
+      '-vf', 'scale=' + width + ':' + height + ':force_original_aspect_ratio=decrease:force_divisible_by=2',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '29', '-pix_fmt', 'yuv420p'
     ]),
     '-threads', '2', '-c:a', 'copy', '-movflags', '+faststart', output
@@ -50,7 +64,8 @@ function matchingPicture(source, picture) {
     // The 4K master can contain a few extra tenths of a second of black/audio
     // tail after the Editor picture. That must not force a full 4K transcode.
     if (Math.abs(Number(master.duration) - Number(small.duration)) > 0.5) return '';
-    if (Number(small.width) > 1280 || Number(small.height) > 720) return '';
+    const height = reviewHeightForDuration(sourceDuration(source));
+    if (Number(small.width) > (height === 480 ? 854 : 1280) || Number(small.height) > height) return '';
     if (blackOpeningMismatch(source, picture)) return '';
     return picture;
   } catch (error) { return ''; }
@@ -74,7 +89,7 @@ function setup(options) {
       child.on('error', reject);
       child.on('close', function (code) {
         if (code === 0) resolve();
-        else reject(new Error('720p review encode failed (' + code + '): ' + errorText.trim()));
+        else reject(new Error('Review encode failed (' + code + '): ' + errorText.trim()));
       });
     });
   };
@@ -112,7 +127,7 @@ function setup(options) {
       if (current.size !== sourceStat.size || current.mtimeMs !== sourceStat.mtimeMs) {
         throw new Error('The publish master changed while its review copy was being made.');
       }
-      if (fs.statSync(temp).size <= 1024) throw new Error('The 720p review copy was empty.');
+      if (fs.statSync(temp).size <= 1024) throw new Error('The review copy was empty.');
       fs.renameSync(temp, output);
       errors.delete(id);
     }).catch(function (error) {
@@ -147,4 +162,5 @@ function setup(options) {
   return { start: start, retry: retry, fresh: fresh, jobs: jobs };
 }
 
-module.exports = { setup: setup, ffmpegArgs: ffmpegArgs, fresh: fresh, matchingPicture: matchingPicture };
+module.exports = { setup: setup, ffmpegArgs: ffmpegArgs, fresh: fresh, matchingPicture: matchingPicture,
+  reviewHeightForDuration: reviewHeightForDuration, sourceDuration: sourceDuration };

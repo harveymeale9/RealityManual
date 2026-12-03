@@ -4354,7 +4354,7 @@
           '<button type="button" class="fc-play-toggle" aria-label="Play video">Play</button>' +
           '<input class="fc-seek" type="range" min="0" max="1000" value="0" disabled aria-label="Seek through video" />' +
           '<span class="fc-video-time">0:00 / 0:00</span>' +
-          '<span class="fc-review-status" aria-live="polite">Preparing 720p review…</span>' +
+          '<span class="fc-review-status" aria-live="polite">Preparing review…</span>' +
           '<button type="button" class="fc-review-retry" hidden>Retry review copy</button>' +
         '</div>';
     }
@@ -4500,7 +4500,7 @@
           '<button type="button" class="fc-play-toggle" aria-label="Play video">Play</button>' +
           '<input class="fc-seek" type="range" min="0" max="1000" value="0" disabled aria-label="Seek through video" />' +
           '<span class="fc-video-time">0:00 / 0:00</span>' +
-          '<span class="fc-review-status" aria-live="polite">Preparing 720p review…</span>' +
+          '<span class="fc-review-status" aria-live="polite">Preparing review…</span>' +
           '<button type="button" class="fc-review-retry" hidden>Retry review copy</button>' +
         '</div>' +
         titlesHtml +
@@ -4839,14 +4839,15 @@
           return response.json();
         }).then(function (result) {
           if (!document.body.contains(wrap)) return;
+          var reviewLabel = result.height === 480 ? '480p' : '720p';
           if (result.status === 'ready') {
             v.src = '/api/files/videos/' + encodeURIComponent(reviewId) + '-final-review?v=' + encodeURIComponent(result.version || 'ready');
             v.load();
             if (playButton) playButton.disabled = false;
-            if (reviewStatus) reviewStatus.textContent = '720p review · published audio';
+            if (reviewStatus) reviewStatus.textContent = reviewLabel + ' review · published audio';
             if (reviewRetry) reviewRetry.hidden = true;
           } else if (result.status === 'preparing') {
-            if (reviewStatus) reviewStatus.textContent = 'Preparing 720p review…';
+            if (reviewStatus) reviewStatus.textContent = 'Preparing ' + reviewLabel + ' review…';
             setTimeout(loadReviewCopy, 3000);
           } else {
             if (reviewStatus) reviewStatus.textContent = result.message || 'Review copy unavailable.';
@@ -4860,7 +4861,7 @@
       }
       if (reviewRetry) reviewRetry.addEventListener('click', function () {
         reviewRetry.hidden = true;
-        if (reviewStatus) reviewStatus.textContent = 'Retrying 720p review…';
+        if (reviewStatus) reviewStatus.textContent = 'Retrying review…';
         fetch('/api/videos/' + encodeURIComponent(reviewId) + '/final-review-retry', { method: 'POST' })
           .then(function () { loadReviewCopy(); })
           .catch(function () { reviewRetry.hidden = false; });

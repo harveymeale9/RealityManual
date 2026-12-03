@@ -8,6 +8,21 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const preview = require('../src/finalReviewPreview');
 
+test('Final Check reviews over 20 minutes use 480p; shorter reviews stay 720p', function () {
+  assert.equal(preview.reviewHeightForDuration(1200), 720);
+  assert.equal(preview.reviewHeightForDuration(1200.001), 480);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-long-review-'));
+  try {
+    const source = path.join(dir, 'long.mp4');
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi',
+      '-i', 'color=c=black:size=32x18:rate=1', '-t', '1201', '-c:v', 'libx264',
+      '-preset', 'ultrafast', '-y', source]);
+    assert.match(preview.ffmpegArgs(source, path.join(dir, 'review.mp4')).join(' '), /scale=854:480:/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('720p review rendition keeps the publish master and copies its audio packets', async function () {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-final-review-'));
   try {

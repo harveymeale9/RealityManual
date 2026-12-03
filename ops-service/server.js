@@ -3300,7 +3300,9 @@ app.get('/api/videos/:id/final-review-status', requireAuthOrReviewer, function (
   }
   const result = finalReviewPreview.start(id, source, finalReviewPath(id), finalReviewPicturePath(piece));
   recordFinalReviewResult(id, result);
-  res.json(result);
+  res.json(Object.assign({}, result, {
+    height: finalReviewPreview.reviewHeightForDuration(finalReviewPreview.sourceDuration(source))
+  }));
 });
 app.post('/api/videos/:id/final-review-retry', requireAuthOrReviewer, function (req, res) {
   const id = req.params.id;
@@ -3513,6 +3515,17 @@ app.post('/api/videos/:id/build-final', requireAuthOrReviewer, function (req, re
   if (!piece) return res.status(404).json({ error: 'piece_not_found' });
   if (req.sessionRole === 'youtube-reviewer' && piece.createdBy !== 'youtube-reviewer') {
     return res.status(403).json({ error: 'forbidden' });
+  }
+  if (finalBuildJobs.has(id)) return res.json({ ok: true, status: 'running' });
+  // A changed mix can require rebuilding an already-reviewed video. Take it
+  // back out of Final Check until the new full-resolution file AND its
+  // playable review copy are ready; never display the stale review as final.
+  if (piece.stage === 'final_check') {
+    piece.stage = 'in_production';
+    piece.finalReviewStatus = 'preparing';
+    piece.finalReviewError = '';
+    piece.updatedAt = new Date().toISOString();
+    savePieceRecord(piece);
   }
   res.json({ ok: true, status: 'running' });
   runBuildFinalVideo(id).catch(function (e) { console.error('unhandled final-build error for ' + id + ':', e.message); });
