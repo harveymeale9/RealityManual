@@ -32,6 +32,7 @@ const websiteHealthMonitor = require('./src/websiteHealthMonitor');
 const weeklyReportService = require('./src/weeklyReportService');
 const weeklyShippingAuditSchedule = require('./src/weeklyShippingAuditSchedule');
 const checkoutIncidentMonitor = require('./src/checkoutIncidentMonitor');
+const fulfillmentIncidentMonitor = require('./src/fulfillmentIncidentMonitor');
 const diskMonitorService = require('./src/diskMonitorService');
 const youtubePublicationAudit = require('./src/youtubePublicationAudit');
 const youtubeCompetitorService = require('./src/youtubeCompetitorService');
@@ -5557,6 +5558,30 @@ const checkoutIncidents = remoteStorefrontReports ? checkoutIncidentMonitor.setu
       'First event ID: ' + incident.firstEventId + '\n' +
       'Time: ' + incident.at + '\nCountry: ' + incident.country +
       '\nCodes: ' + incident.codes.join(', ');
+    const stamp = new Date().toISOString();
+    try { stmts.insertVoiceMessage.run(incident.id, 'execute', prompt, 'pending', stamp, null, 'codex', null); }
+    catch (error) {
+      if (stmts.getVoiceMessage.get(incident.id)) return false;
+      throw error;
+    }
+    voiceQueue.push({ id: incident.id, mode: 'execute', text: prompt, agent: 'codex', imagePath: null, uploadPath: null });
+    drainVoiceQueue();
+    return true;
+  }
+}) : null;
+
+// Paid fulfillment failures belong to a private agent investigation first.
+// The report mirror contains only operational fields, never customer contact
+// details; one deterministic message per order prevents repeated alerts.
+const fulfillmentIncidents = remoteStorefrontReports ? fulfillmentIncidentMonitor.setup({
+  getReportDb: getStorefrontReportDb,
+  enqueue: async function (incident) {
+    if (stmts.getVoiceMessage.get(incident.id)) return false;
+    const prompt = '[Automatic paid-order issue — investigate privately. Check the live order, supplier response and customer correspondence. If an address correction is needed, follow up on the existing customer email and update only after the customer confirms it. Never invent an address, charge again, create a duplicate print order, or mark shipped early. Use a durable follow-up if waiting on a reply. Notify Harvey by email only if you cannot resolve the case safely or a decision is required. Keep private customer details out of the Project Manager response.]\n\n' +
+      'Order ID: ' + incident.orderId + '\nCountry: ' + incident.country +
+      '\nPaid at: ' + incident.paidAt + '\nAttempts: ' + incident.attempts +
+      '\nHas print reference: ' + incident.hasPrintReference +
+      '\nNext retry: ' + incident.nextAttemptAt;
     const stamp = new Date().toISOString();
     try { stmts.insertVoiceMessage.run(incident.id, 'execute', prompt, 'pending', stamp, null, 'codex', null); }
     catch (error) {

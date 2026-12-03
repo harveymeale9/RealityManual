@@ -16,7 +16,7 @@ test('only BookVault address validation errors trigger a correction request', ()
   assert.doesNotMatch(email.text, /76021/);
 });
 
-test('a paid address rejection sends one customer request and a truthful owner alert', async () => {
+test('a paid address rejection sends the customer request without emailing the owner', async () => {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../../backend/src/db/schema.sql', import.meta.url), 'utf8'));
   sqlite.prepare(`INSERT INTO orders(id,stripe_livemode,stripe_payment_status,order_status,
@@ -54,15 +54,12 @@ test('a paid address rejection sends one customer request and a truthful owner a
     assert.equal(row.order_status, 'FULFILLMENT_RETRY');
     assert.ok(row.confirmation_email_sent_at);
     assert.ok(row.address_correction_email_sent_at);
-    assert.ok(row.fulfillment_alert_sent_at);
-    assert.equal(sent.length, 3);
+    assert.equal(row.fulfillment_alert_sent_at, null);
+    assert.equal(sent.length, 2);
     assert.equal(sent[1].to[0], 'customer@example.test');
     assert.match(sent[1].subject, /confirm your delivery address/i);
-    assert.equal(sent[2].to[0], 'owner@example.test');
-    assert.match(sent[2].subject, /Address correction requested/);
-    assert.match(sent[2].text, /I emailed the customer/);
     sqlite.prepare("UPDATE orders SET fulfillment_next_attempt_at = '2000-01-01T00:00:00Z' WHERE id=?").run('12345678-abcd');
     assert.equal(await processPendingOrders(env, 1), 1);
-    assert.equal(sent.length, 3);
+    assert.equal(sent.length, 2);
   } finally { globalThis.fetch = originalFetch; sqlite.close(); }
 });

@@ -224,6 +224,33 @@ test('a four-digit French postcode is rejected before a quote or payment intent'
   sqlite.close();
 });
 
+test('a Dutch postcode requires four digits and two letters before quote or payment', async () => {
+  const { sqlite, env } = fixture();
+  let quoteCalls = 0;
+  let paymentCalls = 0;
+  const deps = {
+    quote: async (_env, _country, postcode) => { quoteCalls++; assert.equal(postcode, '1234 AB'); return totals; },
+    payments: () => ({ paymentIntents: { create: async () => { paymentCalls++; return { id: 'pi_nl', client_secret: 'secret' }; } } }),
+  };
+  const dutch = { ...body, country_code: 'NL', postal_code: '1234' };
+  const quote = await checkoutRoute(makeRequest('/api/shipping/calculate', dutch), env,
+    '/api/shipping/calculate', deps);
+  assert.equal(quote.status, 400);
+  assert.equal((await quote.json()).error, 'invalid_postal_code');
+  const payment = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', dutch), env,
+    '/api/checkout/create-payment-intent', deps);
+  assert.equal(payment.status, 400);
+  assert.equal((await payment.json()).fields.postal_code, 'Enter a Dutch postcode in the format 1234 AB.');
+  assert.equal(quoteCalls, 0);
+  assert.equal(paymentCalls, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 0);
+  const valid = await checkoutRoute(makeRequest('/api/shipping/calculate', { ...dutch, postal_code: '1234ab' }), env,
+    '/api/shipping/calculate', deps);
+  assert.equal(valid.status, 200);
+  assert.equal(quoteCalls, 1);
+  sqlite.close();
+});
+
 test('a signed-style paid webhook changes only the matching fully paid order', async () => {
   const { sqlite, env } = fixture();
   const create = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', body), env,

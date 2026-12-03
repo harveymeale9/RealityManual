@@ -14,6 +14,10 @@ export function normalizePostalCode(country, value) {
   const postal = value.trim();
   const code = String(country).trim().toUpperCase();
   if (code === 'FR') return /^\d{5}$/.test(postal) ? postal : null;
+  if (code === 'NL') {
+    const parts = /^([1-9]\d{3}) ?([A-Z]{2})$/.exec(postal.toUpperCase());
+    return parts ? `${parts[1]} ${parts[2]}` : null;
+  }
   if (code !== 'CA') return postal || null;
   const compact = postal.toUpperCase().replace(/[\s-]/g, '');
   return /^[A-Z][0-9][A-Z][0-9][A-Z][0-9]$/.test(compact)
@@ -41,6 +45,10 @@ export function validateCheckoutInput(body = {}) {
   if (!errors.postal_code && typeof body.country_code === 'string' && body.country_code.trim().toUpperCase() === 'FR' &&
       !normalizePostalCode('FR', body.postal_code)) {
     errors.postal_code = 'Enter a French postal code with five digits.';
+  }
+  if (!errors.postal_code && typeof body.country_code === 'string' && body.country_code.trim().toUpperCase() === 'NL' &&
+      !normalizePostalCode('NL', body.postal_code)) {
+    errors.postal_code = 'Enter a Dutch postcode in the format 1234 AB.';
   }
   if (normalizeQuantity(body.quantity) === null) errors.quantity = 'Quantity must be a whole number between 1 and 20.';
   if (body.review_request_opt_in !== undefined && typeof body.review_request_opt_in !== 'boolean') errors.review_request_opt_in = 'Review email preference must be true or false.';

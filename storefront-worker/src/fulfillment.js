@@ -128,8 +128,13 @@ async function retry(env, order, error) {
         await log(env.DB, order.id, 'resend', 'address_correction_email_failed', contactError.message);
       }
     }
-    try { await ownerAlert(env, order, alertMessage, false, addressContact); }
-    catch (alertError) { await log(env.DB, order.id, 'resend', 'fulfillment_alert_failed', alertError.message); }
+    // The ops report monitor opens a private agent investigation for paid
+    // retries. Email the owner only if customer contact itself failed, when
+    // manual intervention may be unavoidable; preserve the deadline alert.
+    if (addressContact === 'failed') {
+      try { await ownerAlert(env, order, alertMessage, false, addressContact); }
+      catch (alertError) { await log(env.DB, order.id, 'resend', 'fulfillment_alert_failed', alertError.message); }
+    }
   }
   const deadline = deadlineAt(order);
   if (Number.isFinite(deadline) && Date.now() >= deadline) {
