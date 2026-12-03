@@ -4194,6 +4194,11 @@
     return '<div class="card-performance">' + (parts.length ? '<span>' + parts.join(' · ') + '</span>' : '') + link + '</div>';
   }
 
+  function isWaitingForMerged4kMaster(piece) {
+    return piece && piece.finalBuildStatus === 'error' &&
+      String(piece.finalBuildError || '').indexOf('The merged 4K master is still building.') === 0;
+  }
+
   function productionProgressHtml(piece) {
     if (!piece || piece.stage !== 'in_production' || !piece.hasVideo) return '';
     var status = piece.finalBuildStatus;
@@ -4214,6 +4219,9 @@
       };
       label = steps[piece.finalBuildStep] || (percent > 0 ? 'Rendering full-resolution video…' : 'Preparing final video…');
       if (piece.finalBuildStep === 'rendering_picture' && percent > 0) detail = percent + '%';
+    } else if (isWaitingForMerged4kMaster(piece)) {
+      label = '4K master rendering';
+      detail = 'Moves to Final Check automatically when ready.';
     } else if (status === 'error') {
       label = 'Final video build failed';
       detail = 'Open Content Production to retry.';
@@ -4223,8 +4231,8 @@
     } else if (analyzing) label = 'Transcribing and matching title…';
     if (!label) return '';
     var busy = status === 'pending' || status === 'running';
-    return '<div class="card-processing' + (status === 'error' ? ' error' : '') + '" role="status" aria-live="polite"' +
-      (status === 'error' && piece.finalBuildError ? ' title="' + escapeHtml(piece.finalBuildError) + '"' : '') + '>' +
+    return '<div class="card-processing' + (status === 'error' && !isWaitingForMerged4kMaster(piece) ? ' error' : '') + '" role="status" aria-live="polite"' +
+      (status === 'error' && !isWaitingForMerged4kMaster(piece) && piece.finalBuildError ? ' title="' + escapeHtml(piece.finalBuildError) + '"' : '') + '>' +
       '<span class="card-processing-heading"><span class="card-processing-indicator" aria-hidden="true"></span>' + escapeHtml(label) + '</span>' +
       (detail ? '<span class="card-processing-detail">' + escapeHtml(detail) + '</span>' : '') +
       (busy ? '<span class="card-processing-track"><i style="width:' + Math.max(3, percent) + '%"></i></span>' : '') +
@@ -5544,6 +5552,11 @@
       building.textContent = 'Rendering full-resolution final video' +
         (Number(p.finalBuildProgress) > 0 ? ' · ' + Math.round(Number(p.finalBuildProgress)) + '%' : '') + '…';
       titleId.appendChild(building);
+    } else if (isWaitingForMerged4kMaster(p)) {
+      var waitingFor4k = document.createElement('div');
+      waitingFor4k.className = 'upload-row-status';
+      waitingFor4k.textContent = 'The 4K master is rendering. This will move to Final Check automatically when it is ready.';
+      titleId.appendChild(waitingFor4k);
     } else if (p.finalBuildStatus === 'error') {
       var buildErr = document.createElement('div');
       buildErr.className = 'upload-row-status upload-row-status-error';
