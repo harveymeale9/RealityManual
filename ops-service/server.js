@@ -3301,7 +3301,7 @@ app.get('/api/videos/:id/final-review-status', requireAuthOrReviewer, function (
   const result = finalReviewPreview.start(id, source, finalReviewPath(id), finalReviewPicturePath(piece));
   recordFinalReviewResult(id, result);
   res.json(Object.assign({}, result, {
-    height: finalReviewPreview.reviewHeightForDuration(finalReviewPreview.sourceDuration(source))
+    height: finalReviewPreviewService.reviewHeightForDuration(finalReviewPreviewService.sourceDuration(source))
   }));
 });
 app.post('/api/videos/:id/final-review-retry', requireAuthOrReviewer, function (req, res) {

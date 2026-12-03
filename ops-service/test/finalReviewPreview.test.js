@@ -8,6 +8,11 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const preview = require('../src/finalReviewPreview');
 
+test('Final Check status route reads review dimensions from the module, not its job instance', function () {
+  const server = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+  assert.match(server, /height: finalReviewPreviewService\.reviewHeightForDuration\(finalReviewPreviewService\.sourceDuration\(source\)\)/);
+});
+
 test('Final Check reviews over 20 minutes use 480p; shorter reviews stay 720p', function () {
   assert.equal(preview.reviewHeightForDuration(1200), 720);
   assert.equal(preview.reviewHeightForDuration(1200.001), 480);
