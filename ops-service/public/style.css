@@ -781,13 +781,13 @@ body.role-reviewer .positive-comments { display: none; }
    Harvey wants the earth backdrop (body::before, see top of this file)
    visible through the chat panel itself, not just in the gaps around it. */
 .pm-col-clean {
-  flex: 1 1 56%;
+  flex: 1 1 auto;
   background: rgba(10, 15, 12, 0.55);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
 .pm-col-activity {
-  flex: 1 1 44%;
+  flex: 0 0 clamp(280px, 30%, 440px);
   border-left: 1px solid var(--border-soft);
   background: rgba(10, 15, 12, 0.55);
   backdrop-filter: blur(6px);
@@ -797,8 +797,8 @@ body.role-reviewer .positive-comments { display: none; }
 /* Right column is itself split: queue/to-do list on top (bounded height,
    scrolls internally once it's got more than a handful of items), the
    existing activity/execution trail underneath gets the rest. */
-.pm-queue-section { flex: 0 1 38%; min-height: 88px; display: flex; flex-direction: column; border-bottom: 1px solid var(--border-soft); }
-.pm-activity-section { flex: 1 1 62%; min-height: 0; display: flex; flex-direction: column; }
+.pm-queue-section { flex: 0 0 clamp(112px, 22vh, 190px); min-height: 0; display: flex; flex-direction: column; border-bottom: 1px solid var(--border-soft); }
+.pm-activity-section { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .pm-queue-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 18px 14px; display: flex; flex-direction: column; gap: 6px; }
 .pm-queue-empty { color: var(--ink-faint); font-style: italic; padding: 4px 0; }
 .pm-queue-item {
@@ -932,11 +932,10 @@ body.role-reviewer .positive-comments { display: none; }
 .pm-textarea {
   flex: 1; resize: none; background: var(--surface); border: 1px solid var(--border);
   color: var(--ink); font-family: var(--font-body); font-size: 0.95rem; line-height: 1.5;
-  padding: 12px 14px; border-radius: 8px; max-height: 160px;
+  padding: 12px 14px; border-radius: 8px; max-height: min(180px, 24vh); overflow-y: auto;
 }
 .pm-textarea:focus { outline: none; border-color: var(--accent); }
-.pm-textarea.long-prompt { min-height: 160px; max-height: 55vh; resize: vertical; }
-@media(max-width:700px){.pm-textarea.long-prompt{min-height:120px;max-height:45vh}}
+.pm-textarea.long-prompt { resize: vertical; }
 .pm-attach-btn, .pm-mic-btn, .pm-send-btn {
   width: 46px; height: 46px; border-radius: 8px; border: 1px solid var(--border);
   background: var(--surface-2); color: var(--ink-soft); display: flex; align-items: center; justify-content: center;

@@ -2378,7 +2378,7 @@
       var text = textInput.value;
       var images = pendingImages.slice();
       textInput.value = '';
-      textInput.style.height = 'auto';
+      autoresize();
       clearPendingImages();
       sendText(text, 'respond', { images: images });
     });
@@ -2392,9 +2392,9 @@
     });
     function autoresize() {
       textInput.style.height = 'auto';
-      var longPromptHeight = Math.max(160, Math.min(520, Math.round(window.innerHeight * 0.55)));
+      var longPromptHeight = Math.max(70, Math.min(180, Math.round(window.innerHeight * 0.24)));
       textInput.style.height = Math.min(textInput.scrollHeight, longPromptHeight) + 'px';
-      textInput.classList.toggle('long-prompt', textInput.scrollHeight > 160);
+      textInput.classList.toggle('long-prompt', textInput.value.trim().length > 0 && textInput.scrollHeight > 160);
     }
     textInput.addEventListener('input', autoresize);
 
@@ -2468,7 +2468,7 @@
         setRecordingUI(false);
         var text = textInput.value;
         textInput.value = '';
-        textInput.style.height = 'auto';
+        autoresize();
         if (text.trim()) sendText(text, 'respond');
       });
       recognition.addEventListener('error', function (e) {
