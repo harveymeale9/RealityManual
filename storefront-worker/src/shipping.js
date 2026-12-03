@@ -8,24 +8,33 @@ async function bookvaultQuote(env, countryCode, postalCode, quantity, fetcher) {
   if (!env.BOOKVAULT_API_KEY || !env.BOOKVAULT_TITLE_ISBN) {
     throw new Error('BookVault quote configuration is incomplete.');
   }
-  const response = await fetcher(`${env.BOOKVAULT_API_BASE_URL || 'https://api.bookvault.app/v3'}/Dispatch`, {
-    method: 'POST',
-    headers: {
-      authorization: `basic ${env.BOOKVAULT_API_KEY}`,
-      'content-type': 'application/json',
-      accept: 'application/json',
-    },
-    body: JSON.stringify({
-      OrderLines: [{ LineNumber: 1, ISBN: env.BOOKVAULT_TITLE_ISBN, Quantity: quantity }],
-      CountryCode: countryCode,
-      AreaCode: postalCode,
-      ServiceLevel: 'NotSpecified',
-      PartnerID: UK_PARTNER_ID,
-      Currency: 'GBP',
-      ShipmentDate: new Date().toISOString(),
-    }),
-    signal: AbortSignal.timeout(8000),
+  const requestBody = JSON.stringify({
+    OrderLines: [{ LineNumber: 1, ISBN: env.BOOKVAULT_TITLE_ISBN, Quantity: quantity }],
+    CountryCode: countryCode,
+    AreaCode: postalCode,
+    ServiceLevel: 'NotSpecified',
+    PartnerID: UK_PARTNER_ID,
+    Currency: 'GBP',
+    ShipmentDate: new Date().toISOString(),
   });
+  let response;
+  // Dispatch is a read-only quote despite its POST method. Retry only transient
+  // supplier 5xx responses; never invent a price or retry order/payment writes.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    response = await fetcher(`${env.BOOKVAULT_API_BASE_URL || 'https://api.bookvault.app/v3'}/Dispatch`, {
+      method: 'POST',
+      headers: {
+        authorization: `basic ${env.BOOKVAULT_API_KEY}`,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: requestBody,
+      signal: AbortSignal.timeout(8000),
+    });
+    if (response.ok || ![500, 502, 503, 504].includes(response.status) || attempt === 2) break;
+    await response.body?.cancel?.();
+    await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+  }
   if (!response.ok) throw new Error(`BookVault dispatch quote failed (${response.status}).`);
   const data = await response.json();
   if (Number(data?.PartnerID) !== UK_PARTNER_ID || !Array.isArray(data.Services) || !data.Services.length) {
