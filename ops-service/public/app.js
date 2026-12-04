@@ -6950,7 +6950,7 @@
     }
     var labels = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
     var shortZone = days.find(function (day) { return day.timezone; });
-    var zoneLabel = shortZone && shortZone.timezone === 'America/New_York' ? 'New York (Eastern Time)' : 'Asia/Bangkok';
+    var zoneLabel = shortZone && shortZone.timezone === 'America/New_York' ? 'New York time' : 'Asia/Bangkok';
     grid.innerHTML = days.map(function (day) {
       var times = day.paused ? ['Paused'] : (day.times || []);
       return '<div class="tiktok-schedule-day"><strong>' + (labels[day.day] || escapeHtml(day.day)) + '</strong>' +
