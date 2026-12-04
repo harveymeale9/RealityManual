@@ -191,6 +191,9 @@ function setup(db, options) {
       topic_key TEXT PRIMARY KEY, alert_message_id TEXT NOT NULL,
       latest_mail_message_id TEXT NOT NULL, updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS mail_owner_handled_senders (
+      email TEXT PRIMARY KEY, reason TEXT NOT NULL, created_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS mail_courtesy_replies (
       message_id TEXT PRIMARY KEY, sender_email TEXT NOT NULL, status TEXT NOT NULL,
       reason TEXT, attempted_at TEXT NOT NULL, sent_at TEXT, last_error TEXT
@@ -269,21 +272,22 @@ function setup(db, options) {
       ORDER BY m.created_at ASC LIMIT ?`).all(retryBefore, limit || 5);
   }
 
-  function complete(row, result, supportQueued) {
+  function complete(row, result, supportQueued, ownerHandled) {
     result = result && typeof result === 'object' ? result : {};
     // Acknowledgements can quote alarming words from our own subject/body.
     // Silence them before either the model or deterministic safeguard gets a
     // vote; the eventual human reply will be classified independently.
     const routine = routineAcknowledgement(row) || routineSecurityNotification(row);
     const customerReply = !routine && customerEmailReply(row);
-    const important = !routine && !supportQueued && (supportAgentEnabled
+    const important = ownerHandled || (!routine && !supportQueued && (supportAgentEnabled
       ? (result.escalateOwner === true || forceImportant(row))
-      : (customerReply || forceImportant(row) || result.important === true));
-    const category = clean(result.category, 100) || 'Email';
+      : (customerReply || forceImportant(row) || result.important === true)));
+    const category = ownerHandled ? 'Owner-handled customer reply' : (clean(result.category, 100) || 'Email');
     const summary = clean(result.summary, 2000) || clean(plainBody(row), 600) || 'No readable message body.';
-    const actionRequired = customerReply || result.actionRequired === true;
+    const actionRequired = ownerHandled || customerReply || result.actionRequired === true;
     const revealReply = customerReply && /face reveal!/i.test(clean(row.subject, 1000));
-    const nextStep = supportQueued ? 'Queued privately for Reality Manual Support to handle.' :
+    const nextStep = ownerHandled ? 'Harvey is handling this conversation. Review the new reply in Mailbox; the support agent will not respond.' :
+      supportQueued ? 'Queued privately for Reality Manual Support to handle.' :
       revealReply ? 'Review this reply in Mailbox. If the customer asks to stop emails, mark their address unsubscribed before any further follow-up; do not reply automatically.' :
       customerReply ? 'Review the message in Mailbox; do not reply until Harvey decides how to respond.' :
       (clean(result.suggestedNextStep, 1000) || (actionRequired ? 'Open the mailbox and review it.' : 'No action needed right now.'));
@@ -410,6 +414,14 @@ function setup(db, options) {
             completeOwnerInstruction(row, instructionMessageId);
             processed++;
             instructionsQueued++;
+            continue;
+          }
+          const ownerHandled = db.prepare('SELECT 1 FROM mail_owner_handled_senders WHERE email=?')
+            .get(clean(row.from_email, 500).toLowerCase());
+          if (ownerHandled) {
+            const outcome = complete(row, { summary: 'A new message arrived from the customer whose conversation Harvey is handling.' }, false, true);
+            processed++;
+            if (outcome.important) alerted++;
             continue;
           }
           const result = await classify({ prompt: promptFor(row, supportAgentEnabled), schema: TRIAGE_SCHEMA, message: row });

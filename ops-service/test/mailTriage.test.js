@@ -9,6 +9,36 @@ const path = require('path');
 const mailboxService = require('../src/mailboxService');
 const mailTriageService = require('../src/mailTriageService');
 
+test('owner-handled customer sends an alert without queueing an automatic support reply', async function (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-owner-handled-mail-'));
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE voice_messages (
+    id TEXT PRIMARY KEY,mode TEXT NOT NULL,transcript TEXT NOT NULL,status TEXT NOT NULL,
+    reply_text TEXT,created_at TEXT NOT NULL,completed_at TEXT,
+    agent TEXT NOT NULL DEFAULT 'codex',notification_kind TEXT NOT NULL DEFAULT 'conversation',
+    notification_unread INTEGER NOT NULL DEFAULT 0,source_ref TEXT
+  ); CREATE UNIQUE INDEX idx_voice_mail_alert_source ON voice_messages(source_ref)
+    WHERE notification_kind='mail_alert' AND source_ref IS NOT NULL;`);
+  const mailbox = mailboxService.setup(db, { dataDir: dir, autoSync: false });
+  t.after(function () { mailbox.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const triage = mailTriageService.setup(db, { autoStart: false, supportAgentEnabled: true,
+    enqueueSupportWork: async function () { assert.fail('owner-handled mail must not enter support queue'); },
+    classify: async function () { assert.fail('owner-handled mail must bypass normal classification'); } });
+  db.prepare('INSERT INTO mail_owner_handled_senders(email,reason,created_at) VALUES(?,?,?)')
+    .run('reader@example.com', 'Owner requested direct handling', new Date().toISOString());
+  const reply = mailbox.ingest({ providerId: 'owner-handled-1', fromEmail: 'Reader@Example.com',
+    subject: 'Re: Order question', textBody: 'One more question about tracking.',
+    receivedAt: '2026-12-04T17:00:00Z' });
+  const result = await triage.processPending(5);
+  assert.equal(result.alerted, 1);
+  const alert = db.prepare("SELECT * FROM voice_messages WHERE notification_kind='mail_alert' AND source_ref=?").get(reply.id);
+  assert.equal(alert.notification_unread, 1);
+  assert.match(alert.reply_text, /support agent will not respond/);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM mailbox_messages WHERE direction='outbound'").get().n, 0);
+  assert.equal(db.prepare('SELECT category FROM mail_triage WHERE message_id=?').get(reply.id).category, 'Owner-handled customer reply');
+  triage.close();
+});
+
 test('support mode privately queues human customer replies without alerting Harvey or replying from classifier', async function (t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-mail-support-'));
   const db = new Database(':memory:');
