@@ -8,20 +8,16 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   568b2f1..6d8d704  main       -> origin/main
+   6d8d704..de6d204  main       -> origin/main
 + git merge --ff-only origin/main
-Updating 568b2f1..6d8d704
+Updating 6d8d704..de6d204
 Fast-forward
- CLAUDE.md                            |   10 +-
- CUSTOMER_EMAIL_ETIQUETTE.md          |   13 +-
- ops-service/.ci/last-run.log         | 1739 +---------------------------------
- ops-service/.env.example             |    4 +
- ops-service/server.js                |   47 +-
- ops-service/src/mailTriageService.js |   37 +-
- ops-service/test/mailTriage.test.js  |   43 +
- 7 files changed, 156 insertions(+), 1737 deletions(-)
+ ops-service/.ci/last-run.log         | 162 ++++++++++++++++++++++++++++++++---
+ ops-service/src/mailTriageService.js |   2 +-
+ ops-service/test/mailTriage.test.js  |  11 ++-
+ 3 files changed, 158 insertions(+), 17 deletions(-)
 ++ git rev-parse HEAD
-+ NEW_HEAD=6d8d704ac2a00790489eb11df3fc6f2ce1f7aa60
++ NEW_HEAD=de6d204b76c7531f5fb3b7b9283fc4c98d5e131c
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -30,13 +26,12 @@ Already up to date.
 + chown -R 1000:1000 /srv/realitymanual-repo
 + LAST_BUILD_FILE=/root/ops-service-data/last-image-commit.txt
 ++ cat /root/ops-service-data/last-image-commit.txt
-+ LAST_BUILD_COMMIT=6f8a998ad31855986d385e483b942c93d5aba330
++ LAST_BUILD_COMMIT=6d8d704ac2a00790489eb11df3fc6f2ce1f7aa60
 + NEEDS_REBUILD=1
-+ '[' -n 6f8a998ad31855986d385e483b942c93d5aba330 ']'
-+ git cat-file -e '6f8a998ad31855986d385e483b942c93d5aba330^{commit}'
-++ git diff --name-only 6f8a998ad31855986d385e483b942c93d5aba330 6d8d704ac2a00790489eb11df3fc6f2ce1f7aa60 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
-+ '[' -z 'ops-service/server.js
-ops-service/src/mailTriageService.js' ']'
++ '[' -n 6d8d704ac2a00790489eb11df3fc6f2ce1f7aa60 ']'
++ git cat-file -e '6d8d704ac2a00790489eb11df3fc6f2ce1f7aa60^{commit}'
+++ git diff --name-only 6d8d704ac2a00790489eb11df3fc6f2ce1f7aa60 de6d204b76c7531f5fb3b7b9283fc4c98d5e131c -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
++ '[' -z ops-service/src/mailTriageService.js ']'
 + '[' 0 = 1 ']'
 + '[' 1 = 0 ']'
 + UPLOAD_DRAIN_WAITED=0
@@ -95,81 +90,79 @@ ops-service/src/mailTriageService.js' ']'
 #0 building with "default" instance using docker driver
 
 #1 [internal] load build definition from Dockerfile
-#1 transferring dockerfile: 2.04kB 0.0s done
-#1 DONE 0.1s
+#1 transferring dockerfile: 2.04kB done
+#1 DONE 0.0s
 
 #2 [internal] load metadata for docker.io/library/node:22-slim
-#2 DONE 0.3s
+#2 DONE 0.1s
 
 #3 [internal] load .dockerignore
 #3 transferring context: 136B done
 #3 DONE 0.0s
 
-#4 [internal] load build context
+#4 [ 1/10] FROM docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+#4 resolve docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb 0.0s done
 #4 DONE 0.0s
 
-#5 [ 1/10] FROM docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
-#5 resolve docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb 0.0s done
+#5 [internal] load build context
+#5 transferring context: 44.81kB done
 #5 DONE 0.0s
-
-#4 [internal] load build context
-#4 transferring context: 811.13kB 0.0s done
-#4 DONE 0.0s
 
 #6 [ 4/10] COPY package.json ./
 #6 CACHED
 
-#7 [ 2/10] RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip make g++ git ca-certificates openssh-client ffmpeg     && update-ca-certificates     && python3 -m pip install --break-system-packages --no-cache-dir yt-dlp==2026.8.19     && rm -rf /var/lib/apt/lists/*
+#7 [ 3/10] WORKDIR /app
 #7 CACHED
 
-#8 [ 3/10] WORKDIR /app
+#8 [ 2/10] RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip make g++ git ca-certificates openssh-client ffmpeg     && update-ca-certificates     && python3 -m pip install --break-system-packages --no-cache-dir yt-dlp==2026.8.19     && rm -rf /var/lib/apt/lists/*
 #8 CACHED
 
 #9 [ 5/10] RUN npm install --omit=dev
 #9 CACHED
 
 #10 [ 6/10] COPY server.js ./
-#10 DONE 0.1s
+#10 CACHED
 
 #11 [ 7/10] COPY src ./src
 #11 DONE 0.1s
 
 #12 [ 8/10] COPY public ./public
-#12 DONE 0.3s
+#12 DONE 0.1s
 
 #13 [ 9/10] RUN mkdir -p /data /repo /home/node/.ssh && chown -R node:node /app /data /repo /home/node/.ssh && chmod 700 /home/node/.ssh
-#13 DONE 17.3s
+#13 DONE 13.6s
 
 #14 [10/10] RUN printf 'Host host.docker.internal\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n' > /home/node/.ssh/config     && chown node:node /home/node/.ssh/config && chmod 600 /home/node/.ssh/config
-#14 DONE 0.3s
+#14 DONE 0.2s
 
 #15 exporting to image
 #15 exporting layers
-#15 exporting layers 3.0s done
-#15 exporting manifest sha256:26d7e2feb797f5f1e813e05152b8c6446812066b5336659575b5bb78525c4238 0.0s done
-#15 exporting config sha256:d1b0f9bafd9759399b8a597bc94693221b3a2a2a6a7cad0850f795de1f508f1e 0.0s done
-#15 exporting attestation manifest sha256:7a322b4cfef8e00787138102855232ef1ada9c315453be2beaf9b22377308cae 0.0s done
-#15 exporting manifest list sha256:18f8017cc6a4c4035c5bb0dd698a36a82513cb3a7b97be2cf20dc9b6c64b9b73 0.0s done
-#15 naming to docker.io/library/rm-ops-service:latest done
+#15 exporting layers 5.5s done
+#15 exporting manifest sha256:0fae27db223a0ddedf2b8c5e4a81cea4b94cb4d88bab6140186ab1e2deb1a2d3 0.1s done
+#15 exporting config sha256:f229ac1b7f3c0efa9637bee61ecfd67daad9d091b4f7a1a2706f8f64bd33d85f 0.1s done
+#15 exporting attestation manifest sha256:70193c114c8adf2f9baaae5a9ab8b0a795a3ac193bb80a1c94c2a77857281bbd 0.1s done
+#15 exporting manifest list sha256:ba13524c1536479eefbd942a993d4ad6cd4e4a7dc944394b2bcc76427ec08b4b
+#15 exporting manifest list sha256:ba13524c1536479eefbd942a993d4ad6cd4e4a7dc944394b2bcc76427ec08b4b 0.1s done
+#15 naming to docker.io/library/rm-ops-service:latest 0.0s done
 #15 unpacking to docker.io/library/rm-ops-service:latest
-#15 unpacking to docker.io/library/rm-ops-service:latest 1.8s done
-#15 DONE 4.9s
+#15 unpacking to docker.io/library/rm-ops-service:latest 4.6s done
+#15 DONE 10.6s
 + docker stop rm-ops-service
 rm-ops-service
 + docker rm rm-ops-service
 rm-ops-service
 + docker run -d --name rm-ops-service --restart unless-stopped -p 127.0.0.1:4001:4001 --add-host=host.docker.internal:host-gateway -v /root/ops-service-data:/data -v /root/realitymanual-backend-data:/store-data:ro -v /srv/realitymanual-repo:/repo -v /root/pm-ssh-key/pm_host_access:/home/node/.ssh/id_ed25519:ro --env-file /root/realitymanual-repo/ops-service/.env rm-ops-service
-11a4efb7b30f040feb7b1fe8e66142895492aa4d9b415482b1f3a77d18f3179f
-+ echo 6d8d704ac2a00790489eb11df3fc6f2ce1f7aa60
+ea6a51290eac3e2d692adc29ab27538ad7419017956c35c9c7f3bd6222369331
++ echo de6d204b76c7531f5fb3b7b9283fc4c98d5e131c
 ++ git -C /root/realitymanual-repo rev-parse --short HEAD
-+ echo 'rm-ops-service redeployed at 6d8d704'
-rm-ops-service redeployed at 6d8d704
++ echo 'rm-ops-service redeployed at de6d204'
+rm-ops-service redeployed at de6d204
 + docker image prune -f
 Deleted Images:
-untagged: sha256:b568e772673d00d7add1db32a0cf951932ccd15a860092c8432acb38ba7e2d14
-deleted: sha256:b568e772673d00d7add1db32a0cf951932ccd15a860092c8432acb38ba7e2d14
-deleted: sha256:0d4233906768f375205e43e5b88d0a34e5fa0fa0f1cf65c8db4d059575fcbd80
-deleted: sha256:6c3d3a78d87f3bf7490af267b8409c7e11fe98b39db04cf56f0a977e729eec1d
+untagged: sha256:c9045afe90865f44105a3725d278f5496e50390bfb1c85ce945a18312f7cc818
+deleted: sha256:c9045afe90865f44105a3725d278f5496e50390bfb1c85ce945a18312f7cc818
+deleted: sha256:6d7d4a4a477dc56a3d2c3fe8c36f7395d2a961853a526209b526905c520f9e75
+deleted: sha256:20496aa0073401ec3cd0f4567b6d7e19118ac606735075e136d907bed965e964
 
 Total reclaimed space: 15.67kB
 + docker builder prune -f --max-used-space 8GB
