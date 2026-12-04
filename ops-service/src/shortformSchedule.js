@@ -3,8 +3,8 @@
 const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DEFAULT_SLOTS = ['00:00', '12:00'];
 const SHORTFORM_POSTING_SCHEDULE = [
-  { day: 'fri', paused: false, times: ['12:00'], timezone: 'America/New_York' },
-  { day: 'sun', paused: false, times: ['12:00'], timezone: 'America/New_York' }
+  { day: 'sun', paused: false, times: ['12:00'], timezone: 'America/New_York' },
+  { day: 'wed', paused: false, times: ['12:00'], timezone: 'America/New_York' }
 ];
 const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const NEW_YORK_FORMAT = new Intl.DateTimeFormat('en-US', {

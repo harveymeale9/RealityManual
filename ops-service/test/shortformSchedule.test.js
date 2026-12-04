@@ -25,28 +25,38 @@ test('Buffer day pauses and changed slots remain authoritative', function () {
   assert.equal(schedule.nextBangkokSlot(Date.parse('2026-09-27T18:00:00Z'), custom), '2026-09-28T18:30:00.000Z');
 });
 
-test('Friday and Sunday noon New York are the shared short-form release times', function () {
+test('Sunday and Wednesday noon New York are the shared short-form release times', function () {
   const custom = schedule.SHORTFORM_POSTING_SCHEDULE;
   assert.deepEqual(schedule.nextAvailableBangkokSlots(Date.parse('2026-11-03T04:00:00Z'), custom, [], 3), [
-    '2026-11-06T17:00:00.000Z',
+    '2026-11-04T17:00:00.000Z',
     '2026-11-08T17:00:00.000Z',
-    '2026-11-13T17:00:00.000Z'
+    '2026-11-11T17:00:00.000Z'
   ]);
   assert.throws(function () { schedule.nextBangkokSlot(Date.parse('2026-11-03T04:00:00Z'), custom.map(function (day) {
     return Object.assign({}, day, { paused: true });
   })); }, /No active short-form posting slot/);
+  const next = schedule.nextAvailableBangkokSlots(Date.parse('2026-12-04T18:00:00Z'), custom, [], 4);
+  assert.deepEqual(next, [
+    '2026-12-06T17:00:00.000Z',
+    '2026-12-09T17:00:00.000Z',
+    '2026-12-13T17:00:00.000Z',
+    '2026-12-16T17:00:00.000Z'
+  ]);
+  assert.ok(next.every(function (instant) {
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Bangkok', weekday: 'short' }).format(new Date(instant)) !== 'Sat';
+  }));
 });
 
-test('New York noon follows daylight saving time without moving the Friday/Sunday days', function () {
+test('New York noon follows daylight saving time without moving the Sunday/Wednesday days', function () {
   const custom = schedule.SHORTFORM_POSTING_SCHEDULE;
   assert.deepEqual(schedule.nextAvailableBangkokSlots(Date.parse('2027-03-12T17:00:00Z'), custom, [], 3), [
     '2027-03-14T16:00:00.000Z',
-    '2027-03-19T16:00:00.000Z',
+    '2027-03-17T16:00:00.000Z',
     '2027-03-21T16:00:00.000Z'
   ]);
   assert.deepEqual(schedule.nextAvailableBangkokSlots(Date.parse('2027-11-05T16:00:00Z'), custom, [], 2), [
     '2027-11-07T17:00:00.000Z',
-    '2027-11-12T17:00:00.000Z'
+    '2027-11-10T17:00:00.000Z'
   ]);
 });
 

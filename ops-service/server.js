@@ -4693,7 +4693,7 @@ async function runPlatformPublishBatch(id, destinations, options) {
   const archivedPiece = getPieceRecord(id);
   const mimeType = archivedPiece && archivedPiece.storageMimeType || videoMeta.mimeType || 'video/mp4';
 
-  // Shorts use one Friday/Sunday noon New York release instant across every
+  // Shorts use one Sunday/Wednesday noon New York release instant across every
   // destination. TikTok, when enabled, receives that exact custom dueAt;
   // direct-platform payloads wait for the same time. A short explicitly
   // linked to a long-form cannot use a slot until seven full days after the
