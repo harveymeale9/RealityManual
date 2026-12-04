@@ -9,6 +9,49 @@ const path = require('path');
 const mailboxService = require('../src/mailboxService');
 const mailTriageService = require('../src/mailTriageService');
 
+test('support mode privately queues human customer replies without alerting Harvey or replying from classifier', async function (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-mail-support-'));
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE voice_messages (
+    id TEXT PRIMARY KEY,mode TEXT NOT NULL,transcript TEXT NOT NULL,status TEXT NOT NULL,
+    reply_text TEXT,created_at TEXT NOT NULL,completed_at TEXT,
+    agent TEXT NOT NULL DEFAULT 'codex',notification_kind TEXT NOT NULL DEFAULT 'conversation',
+    notification_unread INTEGER NOT NULL DEFAULT 0,source_ref TEXT
+  );`);
+  const mailbox = mailboxService.setup(db, { dataDir: dir, autoSync: false });
+  t.after(function () { mailbox.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const queued = [];
+  const reader = mailbox.ingest({ providerId: 'reader-thanks', fromEmail: 'reader@example.com',
+    subject: 'Re: How are you finding The Reality Manual?', textBody: 'Thank you so much for helping me!',
+    receivedAt: '2026-12-04T10:00:00Z' });
+  mailbox.ingest({ providerId: 'auto-reply', fromEmail: 'reader@example.com',
+    subject: 'Automatic reply: How are you finding The Reality Manual?', textBody: 'Out of office.',
+    receivedAt: '2026-12-04T10:01:00Z' });
+  const question = mailbox.ingest({ providerId: 'order-question', fromEmail: 'another@example.com',
+    subject: 'Question about my order', textBody: 'Hi, could you check when my book will ship?',
+    receivedAt: '2026-12-04T10:02:00Z' });
+  mailbox.ingest({ providerId: 'newsletter', fromEmail: 'news@example.com',
+    subject: 'Latest updates', textBody: 'Our monthly newsletter. Unsubscribe here.',
+    receivedAt: '2026-12-04T10:03:00Z' });
+  const triage = mailTriageService.setup(db, { autoStart: false, supportAgentEnabled: true,
+    enqueueSupportWork: async function (item) { queued.push(item); },
+    classify: async function (input) {
+      assert.match(input.prompt, /supportReplyNeeded=true/);
+      return { important: true, category: 'Customer', summary: 'A customer wrote in.', actionRequired: true,
+        suggestedNextStep: 'Reply.', reason: 'Human mail.', supportReplyNeeded: input.message.id === question.id,
+        escalateOwner: false, courtesyReplyEligible: false, courtesyReplyReason: 'Disabled.' };
+    } });
+  const result = await triage.processPending(10);
+  assert.equal(result.processed, 4);
+  assert.equal(result.alerted, 0);
+  assert.deepEqual(queued.map(item => item.message.id), [reader.id, question.id]);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM voice_messages WHERE notification_kind='mail_alert'").get().n, 0);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM mailbox_messages WHERE direction='outbound'").get().n, 0);
+  assert.equal(db.prepare('SELECT suggested_next_step FROM mail_triage WHERE message_id=?').get(reader.id).suggested_next_step,
+    'Queued privately for Reality Manual Support to handle.');
+  triage.close();
+});
+
 test('human replies to storefront emails are alerted even when they only offer feedback', async function (t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-customer-reply-'));
   const db = new Database(':memory:');
