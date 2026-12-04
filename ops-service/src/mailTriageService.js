@@ -418,7 +418,7 @@ function setup(db, options) {
           const automated = /^(?:no-?reply|do-?not-?reply|donotreply|mailer-daemon|postmaster)@/.test(sender) ||
             /\b(?:unsubscribe|mailing list|newsletter)\b/i.test(plainBody(row).slice(0, 12000));
           const supportNeeded = supportAgentEnabled && !routine && !automated && ownerEmails.indexOf(sender) === -1 &&
-            (customerEmailReply(row) || (result && result.supportReplyNeeded === true));
+            (customerEmailReply(row) || (result && (result.supportReplyNeeded === true || result.escalateOwner === true)));
           if (supportNeeded) await enqueueSupportWork({ message: row, escalateOwner: !!(result && result.escalateOwner) });
           const outcome = complete(row, result, supportNeeded);
           if (await maybeSendCourtesyReply(row, result || {}, outcome)) courtesyRepliesSent++;

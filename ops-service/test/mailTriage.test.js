@@ -30,6 +30,9 @@ test('support mode privately queues human customer replies without alerting Harv
   const question = mailbox.ingest({ providerId: 'order-question', fromEmail: 'another@example.com',
     subject: 'Question about my order', textBody: 'Hi, could you check when my book will ship?',
     receivedAt: '2026-12-04T10:02:00Z' });
+  const majorComplaint = mailbox.ingest({ providerId: 'major-complaint', fromEmail: 'third@example.com',
+    subject: 'Legal complaint', textBody: 'I need your legal representative to respond.',
+    receivedAt: '2026-12-04T10:02:30Z' });
   mailbox.ingest({ providerId: 'newsletter', fromEmail: 'news@example.com',
     subject: 'Latest updates', textBody: 'Our monthly newsletter. Unsubscribe here.',
     receivedAt: '2026-12-04T10:03:00Z' });
@@ -39,12 +42,14 @@ test('support mode privately queues human customer replies without alerting Harv
       assert.match(input.prompt, /supportReplyNeeded=true/);
       return { important: true, category: 'Customer', summary: 'A customer wrote in.', actionRequired: true,
         suggestedNextStep: 'Reply.', reason: 'Human mail.', supportReplyNeeded: input.message.id === question.id,
-        escalateOwner: false, courtesyReplyEligible: false, courtesyReplyReason: 'Disabled.' };
+        escalateOwner: input.message.id === majorComplaint.id,
+        courtesyReplyEligible: false, courtesyReplyReason: 'Disabled.' };
     } });
   const result = await triage.processPending(10);
-  assert.equal(result.processed, 4);
+  assert.equal(result.processed, 5);
   assert.equal(result.alerted, 0);
-  assert.deepEqual(queued.map(item => item.message.id), [reader.id, question.id]);
+  assert.deepEqual(queued.map(item => item.message.id), [reader.id, question.id, majorComplaint.id]);
+  assert.equal(queued[2].escalateOwner, true);
   assert.equal(db.prepare("SELECT count(*) AS n FROM voice_messages WHERE notification_kind='mail_alert'").get().n, 0);
   assert.equal(db.prepare("SELECT count(*) AS n FROM mailbox_messages WHERE direction='outbound'").get().n, 0);
   assert.equal(db.prepare('SELECT suggested_next_step FROM mail_triage WHERE message_id=?').get(reader.id).suggested_next_step,
