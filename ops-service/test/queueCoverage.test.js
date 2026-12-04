@@ -96,10 +96,21 @@ test('short-form runway leaves slots open until a linked long-form has been live
   const long = { id: 'long', contentType: 'longform', stage: 'live', postedAt: '2026-11-20T23:00:00Z' };
   const result = coverage.calculate({ pieces: [short, long], now: now,
     postingSchedule: cadence.SHORTFORM_POSTING_SCHEDULE }).shortform;
-  assert.equal(new Date(result.timeline[0].at).toISOString(), '2026-11-21T22:45:00.000Z');
+  assert.equal(new Date(result.timeline[0].at).toISOString(), '2026-11-22T17:00:00.000Z');
   assert.equal(result.timeline[0].state, 'open');
   assert.equal(result.timeline[1].state, 'open');
   assert.equal(result.timeline[2].state, 'queued');
+});
+
+test('short-form runway shows Friday and Sunday at New York noon across DST', function () {
+  const winter = coverage.shortformSlots(Date.parse('2026-12-04T00:00:00Z'), [], cadence.SHORTFORM_POSTING_SCHEDULE, 2);
+  assert.deepEqual(winter.slots.map(function (ms) { return new Date(ms).toISOString(); }), [
+    '2026-12-04T17:00:00.000Z', '2026-12-06T17:00:00.000Z'
+  ]);
+  const summer = coverage.shortformSlots(Date.parse('2027-06-04T00:00:00Z'), [], cadence.SHORTFORM_POSTING_SCHEDULE, 2);
+  assert.deepEqual(summer.slots.map(function (ms) { return new Date(ms).toISOString(); }), [
+    '2027-06-04T16:00:00.000Z', '2027-06-06T16:00:00.000Z'
+  ]);
 });
 
 test('short-form runway resolves a planning-card link through its published video', function () {

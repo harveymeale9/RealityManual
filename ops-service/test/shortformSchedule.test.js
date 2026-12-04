@@ -25,16 +25,29 @@ test('Buffer day pauses and changed slots remain authoritative', function () {
   assert.equal(schedule.nextBangkokSlot(Date.parse('2026-09-27T18:00:00Z'), custom), '2026-09-28T18:30:00.000Z');
 });
 
-test('Friday and Sunday 5:45 a.m. Bangkok are the shared short-form release times', function () {
+test('Friday and Sunday noon New York are the shared short-form release times', function () {
   const custom = schedule.SHORTFORM_POSTING_SCHEDULE;
   assert.deepEqual(schedule.nextAvailableBangkokSlots(Date.parse('2026-11-03T04:00:00Z'), custom, [], 3), [
-    '2026-11-05T22:45:00.000Z',
-    '2026-11-07T22:45:00.000Z',
-    '2026-11-12T22:45:00.000Z'
+    '2026-11-06T17:00:00.000Z',
+    '2026-11-08T17:00:00.000Z',
+    '2026-11-13T17:00:00.000Z'
   ]);
   assert.throws(function () { schedule.nextBangkokSlot(Date.parse('2026-11-03T04:00:00Z'), custom.map(function (day) {
     return Object.assign({}, day, { paused: true });
   })); }, /No active short-form posting slot/);
+});
+
+test('New York noon follows daylight saving time without moving the Friday/Sunday days', function () {
+  const custom = schedule.SHORTFORM_POSTING_SCHEDULE;
+  assert.deepEqual(schedule.nextAvailableBangkokSlots(Date.parse('2027-03-12T17:00:00Z'), custom, [], 3), [
+    '2027-03-14T16:00:00.000Z',
+    '2027-03-19T16:00:00.000Z',
+    '2027-03-21T16:00:00.000Z'
+  ]);
+  assert.deepEqual(schedule.nextAvailableBangkokSlots(Date.parse('2027-11-05T16:00:00Z'), custom, [], 2), [
+    '2027-11-07T17:00:00.000Z',
+    '2027-11-12T17:00:00.000Z'
+  ]);
 });
 
 test('linked shorts wait seven full days after the long-form actually goes live', function () {

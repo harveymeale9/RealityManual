@@ -2895,11 +2895,11 @@
   }
 
   function nextBangkokShortSlot(afterMs) {
-    var offset = 7 * 60 * 60 * 1000;
-    var local = new Date(afterMs + offset);
-    var localMidnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
-    var candidates = [localMidnight + 12 * 3600000 - offset, localMidnight + 24 * 3600000 - offset];
-    return candidates.filter(function (candidate) { return candidate > afterMs; })[0] || (localMidnight + 36 * 3600000 - offset);
+    var schedule = [
+      { day: 'fri', paused: false, times: ['12:00'], timezone: 'America/New_York' },
+      { day: 'sun', paused: false, times: ['12:00'], timezone: 'America/New_York' }
+    ];
+    return RMQueueCoverage.shortformSlots(afterMs, [], schedule, 1).slots[0];
   }
 
   function nextLongformSlot(afterMs, anchor, intervalHours) {
@@ -4155,15 +4155,15 @@
       longformReleaseOnNext: boardSettingsCache && boardSettingsCache.longformReleaseOnNext !== false,
       postingSchedule: status && (status.shortformPostingSchedule || (status.connected && status.channel && status.channel.postingSchedule))
     });
-    function dateLabel(value) {
-      return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(value));
+    function dateLabel(value, timeZone) {
+      return new Intl.DateTimeFormat('en-GB', { timeZone: timeZone || 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(value));
     }
-    function timeLabel(value) {
-      return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(value));
+    function timeLabel(value, timeZone) {
+      return new Intl.DateTimeFormat('en-GB', { timeZone: timeZone || 'Asia/Bangkok', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(value));
     }
-    function summary(label, item, cadence) {
+    function summary(label, item, cadence, timeZone) {
       var title = item.nextNeededAt === null ? 'Next refill date unavailable' :
-        'Next video ready by ' + dateLabel(item.nextNeededAt) + (item.estimated ? '' : ' · ' + timeLabel(item.nextNeededAt));
+        'Next video ready by ' + dateLabel(item.nextNeededAt, timeZone) + (item.estimated ? '' : ' · ' + timeLabel(item.nextNeededAt, timeZone));
       var sub = item.nextNeededAt === null ? 'Connect Buffer to confirm the short-form cadence.' :
         item.coveredSlots + ' slot' + (item.coveredSlots === 1 ? '' : 's') + ' covered · ' +
         item.daysUntilNeeded + ' day' + (item.daysUntilNeeded === 1 ? '' : 's') + ' until refill';
@@ -4200,7 +4200,7 @@
         ? 'This week: Sunday 5:45 a.m.; then Tue/Sat' : 'Tuesday & Saturday · 5:45 a.m. Bangkok');
     queueCoverage.innerHTML = '<div class="queue-coverage-summary-row">' +
       longformSummary +
-      summary('Short-form', runway.shortform, 'Buffer cadence') + '</div>' +
+      summary('Short-form', runway.shortform, 'Friday & Sunday · 12 p.m. New York', 'America/New_York') + '</div>' +
       '<div class="queue-map-head"><div><strong>Next 15 days</strong><span>Today → forward · Bangkok time</span><span class="queue-map-swipe">Swipe timeline →</span>' +
         '</div>' +
         '<div class="queue-map-key"><span class="queue-map-key-published">✓ Published</span><span class="queue-map-key-ready">✓ Ready</span><span class="queue-map-key-scheduled">✓ Scheduled</span><span class="queue-map-key-open">! Needs video</span><span>— No slot</span></div></div>' +
@@ -6923,7 +6923,7 @@
           return;
         }
         if (s.connected) {
-          var scheduleNote = ' Content Studio schedules custom Friday/Sunday 05:45 Bangkok releases.';
+          var scheduleNote = ' Content Studio schedules custom Friday/Sunday 12 p.m. New York releases.';
           var insightsNote = s.channel && s.channel.canViewInsights ? ' Performance tracking active.' : '';
           statusEl.textContent = 'Buffer can schedule to ' + ((s.channel && s.channel.displayName) || 'the connected TikTok channel') +
             (s.channel && s.channel.isQueuePaused ? ' — queue is paused.' : '.' + scheduleNote + insightsNote);
@@ -6949,18 +6949,20 @@
       return;
     }
     var labels = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+    var shortZone = days.find(function (day) { return day.timezone; });
+    var zoneLabel = shortZone && shortZone.timezone === 'America/New_York' ? 'New York (Eastern Time)' : 'Asia/Bangkok';
     grid.innerHTML = days.map(function (day) {
       var times = day.paused ? ['Paused'] : (day.times || []);
       return '<div class="tiktok-schedule-day"><strong>' + (labels[day.day] || escapeHtml(day.day)) + '</strong>' +
         '<span>' + times.map(function (time) { return escapeHtml(time); }).join(' · ') + '</span></div>';
-    }).join('') + '<div class="tiktok-schedule-zone">Timezone: Asia/Bangkok' + (status.pausedByOwner ? ' (TikTok paused)' : '') + '</div>';
+    }).join('') + '<div class="tiktok-schedule-zone">Timezone: ' + zoneLabel + (status.pausedByOwner ? ' (TikTok paused)' : '') + '</div>';
     if (directSummary) {
       var active = days.filter(function (day) { return !day.paused; });
       var activeSlots = active.flatMap(function (day) {
         return (day.times || []).map(function (time) { return (labels[day.day] || day.day) + ' ' + time; });
       });
       directSummary.textContent = activeSlots.length
-        ? activeSlots.join(' · ') + ' (' + (status.pausedByOwner ? 'Asia/Bangkok; TikTok paused' : status.channel.timezone || 'Buffer timezone') + ')'
+        ? activeSlots.join(' · ') + ' (' + zoneLabel + (status.pausedByOwner ? '; TikTok paused' : '') + ')'
         : 'No active Buffer slots; new shorts will wait.';
     }
   }

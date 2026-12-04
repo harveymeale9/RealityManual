@@ -10,6 +10,24 @@
   var PREPARATION_LEAD_MS = 20 * 60000;
   var SHORT_TYPES = ['ultra_short', 'short', 'long_short'];
   var DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  var NEW_YORK_FORMAT = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  });
+
+  function newYorkParts(ms) {
+    var result = {};
+    NEW_YORK_FORMAT.formatToParts(new Date(ms)).forEach(function (part) {
+      if (part.type !== 'literal') result[part.type] = Number(part.value);
+    });
+    return result;
+  }
+  function newYorkCandidate(dayMs, time) {
+    var wallMs = dayMs + time[0] * 3600000 + time[1] * 60000;
+    var local = newYorkParts(wallMs);
+    var offset = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) - wallMs;
+    return wallMs - offset;
+  }
 
   function timestamp(value) {
     var parsed = Date.parse(String(value || ''));
@@ -80,6 +98,21 @@
     });
     var slots = [];
     if (Object.keys(schedule).length) {
+      if (Array.isArray(postingSchedule) && postingSchedule.some(function (day) {
+        return day && day.timezone === 'America/New_York';
+      })) {
+        var local = newYorkParts(now);
+        var firstDay = Date.UTC(local.year, local.month - 1, local.day);
+        for (var n = 0; n < 90 && slots.length < count; n++) {
+          var nyDay = firstDay + n * DAY_MS;
+          var nyName = DAY_NAMES[new Date(nyDay).getUTCDay()];
+          (schedule[nyName] || []).forEach(function (time) {
+            var candidate = newYorkCandidate(nyDay, time);
+            if (candidate > now) slots.push(candidate);
+          });
+        }
+        return { slots: slots.sort(function (a, b) { return a - b; }).slice(0, count), estimated: false };
+      }
       for (var d = 0; d < 90 && slots.length < count; d++) {
         var midnight = localMidnight(now) + d * DAY_MS;
         var dayName = DAY_NAMES[new Date(midnight + BANGKOK_OFFSET_MS).getUTCDay()];

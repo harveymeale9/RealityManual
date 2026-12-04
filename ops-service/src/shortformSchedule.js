@@ -3,10 +3,14 @@
 const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DEFAULT_SLOTS = ['00:00', '12:00'];
 const SHORTFORM_POSTING_SCHEDULE = [
-  { day: 'fri', paused: false, times: ['05:45'] },
-  { day: 'sun', paused: false, times: ['05:45'] }
+  { day: 'fri', paused: false, times: ['12:00'], timezone: 'America/New_York' },
+  { day: 'sun', paused: false, times: ['12:00'], timezone: 'America/New_York' }
 ];
 const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const NEW_YORK_FORMAT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
 // 11 p.m. on 23 October 2026 in Bangkok (UTC+7). Future slots are elapsed
 // hours from this instant, so the local publication clock deliberately moves.
 const LONGFORM_ANCHOR = '2026-10-23T16:00:00.000Z';
@@ -38,6 +42,36 @@ function fallbackSchedule() {
   return map;
 }
 
+function newYorkParts(ms) {
+  return Object.fromEntries(NEW_YORK_FORMAT.formatToParts(new Date(ms))
+    .filter(function (part) { return part.type !== 'literal'; })
+    .map(function (part) { return [part.type, Number(part.value)]; }));
+}
+
+// The published day and noon clock are New York wall time. Resolve the offset
+// separately for each release: EST is UTC-5 and EDT is UTC-4.
+function newYorkCandidate(dayMs, time) {
+  const parts = time.split(':').map(Number);
+  const wallMs = dayMs + parts[0] * 3600000 + parts[1] * 60000;
+  const local = newYorkParts(wallMs);
+  const offset = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) - wallMs;
+  return wallMs - offset;
+}
+
+function nextNewYorkSlot(afterMs, schedule) {
+  const local = newYorkParts(afterMs);
+  const midnight = Date.UTC(local.year, local.month - 1, local.day);
+  for (let dayOffset = 0; dayOffset < 15; dayOffset++) {
+    const dayMs = midnight + dayOffset * 86400000;
+    const times = schedule[DAY_NAMES[new Date(dayMs).getUTCDay()]] || [];
+    for (const time of times) {
+      const candidate = newYorkCandidate(dayMs, time);
+      if (candidate > afterMs) return new Date(candidate).toISOString();
+    }
+  }
+  throw new Error('No active short-form posting slot is available in the next two weeks.');
+}
+
 // Buffer's connected Reality Manual channel and Content Studio both operate in
 // Asia/Bangkok (UTC+7, with no daylight-saving changes). Treat the local wall
 // clock as UTC while doing calendar arithmetic, then subtract seven hours to
@@ -51,6 +85,9 @@ function nextBangkokSlot(after, postingSchedule) {
     throw new Error('No active short-form posting slot is available in Buffer.');
   }
   const schedule = Object.keys(configured).length ? configured : fallbackSchedule();
+  if (Array.isArray(postingSchedule) && postingSchedule.some(function (day) {
+    return day && day.timezone === 'America/New_York';
+  })) return nextNewYorkSlot(afterMs, schedule);
   const localAfter = new Date(afterMs + BANGKOK_OFFSET_MS);
   const localMidnight = Date.UTC(localAfter.getUTCFullYear(), localAfter.getUTCMonth(), localAfter.getUTCDate());
 
