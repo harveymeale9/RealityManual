@@ -19,6 +19,13 @@ test('only a failed, large Facebook retry switches to a compact rendition', func
   assert.equal(media.needsCompactCopy(large, { facebookPublishError: 'Meta code 6000' }, false), false);
   assert.equal(media.needsCompactCopy(large, { facebookPublishError: 'Meta code 6000' }, true), true);
   assert.equal(media.needsCompactCopy(large, { facebookUploadBytesTransferred: 1675150063 }, true), true);
+  assert.equal(media.needsCompactCopy(large, {
+    facebookPublishError: 'Facebook upload is still processing; will check again before retrying.',
+    facebookUploadSessionId: 'unfinished-session', facebookUploadBytesTransferred: 168906999
+  }, true), true);
+  assert.equal(media.needsCompactCopy(large, {
+    facebookUploadSessionId: 'unfinished-session', facebookUploadBytesTransferred: 1024
+  }, true), false);
   assert.equal(media.needsCompactCopy(900000000, { facebookPublishError: 'Meta code 6000' }, true), false);
   assert.equal(media.needsCompactCopy(large, { facebookPublishError: 'Still processing' }, true), false);
   const args = media.transcodeArgs('/source.mp4', '/copy.mp4', {

@@ -7,11 +7,17 @@ const { execFileSync, spawn } = require('child_process');
 // Keep YouTube's reviewed master untouched; only a Facebook retry uses this copy.
 const COMPACT_FROM_BYTES = 1.5 * 1024 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 1.4 * 1024 * 1024 * 1024;
+const FAILED_PARTIAL_TRANSFER_BYTES = 64 * 1024 * 1024;
 
 function needsCompactCopy(sizeBytes, piece, retryFailed) {
   if (!retryFailed || Number(sizeBytes) <= COMPACT_FROM_BYTES || !piece) return false;
   return /Meta code 6000/.test(String(piece.facebookPublishError || '')) ||
-    Number(piece.facebookUploadBytesTransferred || 0) >= COMPACT_FROM_BYTES;
+    Number(piece.facebookUploadBytesTransferred || 0) >= COMPACT_FROM_BYTES ||
+    // Reconciliation replaces the original Graph transfer error with a
+    // generic "still processing" message. A substantial unfinished session
+    // is enough evidence not to resend the same multi-GB source on retry.
+    (Boolean(piece.facebookUploadSessionId) &&
+      Number(piece.facebookUploadBytesTransferred || 0) >= FAILED_PARTIAL_TRANSFER_BYTES);
 }
 
 function probe(file) {
