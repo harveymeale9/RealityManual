@@ -71,6 +71,8 @@ test('viewer captions mask whole swear words without changing transcript text or
   assert.equal(maskCaption(spoken), 'F*cking sh*t, BULLSH*T! This class assistant is not a b*tch.');
   assert.equal(spoken, 'Fucking shit, BULLSHIT! This class assistant is not a bitch.');
   assert.equal(maskCaption('f*cking sh*t'), 'f*cking sh*t');
+  assert.equal(maskCaption('Retarded, RETARD, retards'), 'R***rded, R***RD, r***rds');
+  assert.equal(maskCaption('retardation and retardant are different words'), 'retardation and retardant are different words');
 });
 
 test('both landscape and portrait ASS renders mask spoken words and fallback captions', function () {
@@ -85,6 +87,15 @@ test('both landscape and portrait ASS renders mask spoken words and fallback cap
     assert.doesNotMatch(ass, /Fucking|shit!|the fuck\?/);
   }
   assert.equal(group.words[0].text, 'Fucking');
+});
+
+test('ASS captions mask disability slurs in timed spoken captions', function () {
+  const group = { start: 0, end: 0.7, text: 'retarded', words: [
+    { text: 'retarded', start: 0, end: 0.7 }
+  ] };
+  const ass = editor.buildAss({ width: 1920, height: 1080 }, [group]);
+  assert.match(ass, /r\*\*\*rded/);
+  assert.doesNotMatch(ass, /retarded/);
 });
 
 test('INSERT CLIP directives parse YouTube ranges and preserve the caption cue', function () {

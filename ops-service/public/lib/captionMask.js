@@ -4,11 +4,13 @@
   // Only whole profanities are matched: ordinary words such as "class" and
   // "assistant" must never be changed. Keep the spoken transcript untouched;
   // this function is for text shown to viewers.
-  var swearWords = /\b(?:motherfuckers?|motherfucking|bullshitting|bullshits?|assholes?|bastards?|goddamn|fucking|fuckers?|fucked|fucks?|fuckin|shitty|shits?|bitches|bitching|bitchy|bitch|cunts?|dicks?|pissing|pissed|piss|crappy|crap|damned|damn|arse|ass|twat|wanker)\b/gi;
+  var swearWords = /\b(?:motherfuckers?|motherfucking|bullshitting|bullshits?|assholes?|bastards?|goddamn|fucking|fuckers?|fucked|fucks?|fuckin|shitty|shits?|bitches|bitching|bitchy|bitch|cunts?|dicks?|pissing|pissed|piss|crappy|crap|damned|damn|arse|ass|twat|wanker|retarded|retards?)\b/gi;
 
   function maskCaption(text) {
     return String(text == null ? '' : text).replace(swearWords, function (word) {
       var lower = word.toLowerCase();
+      // Disability-related slur: obscure several letters, not just one.
+      if (lower.startsWith('retard')) return word.slice(0, 1) + '***' + word.slice(4);
       // Mask the recognizable swear inside compounds, without changing case.
       var start = lower.indexOf('fuck');
       if (start !== -1) return word.slice(0, start + 1) + '*' + word.slice(start + 2);
