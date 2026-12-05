@@ -56,6 +56,14 @@ test('Orders badge and Production review wait render on a laptop', async functio
   const browser = await chromium.launch({ headless: true, executablePath: '/root/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--no-sandbox'] });
   t.after(function () { browser.close(); });
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  await page.addInitScript(function () {
+    localStorage.setItem('rm-content-piece-drafts-v1', JSON.stringify({
+      'review-wait-example': { revision: 'previous-workflow-state', piece: {
+        id: 'review-wait-example', title: 'Review wait example', stage: 'final_check', hasVideo: true,
+        contentType: 'longform', notesHtml: ''
+      } }
+    }));
+  });
   const base = 'http://127.0.0.1:' + server.address().port;
   await page.goto(base + '/#project-manager');
   await page.locator('[data-order-issue-badge]').first().waitFor({ state: 'visible' });
@@ -74,6 +82,8 @@ test('Orders badge and Production review wait render on a laptop', async functio
   await page.goto(base + '/#content-ops');
   await page.getByText('Preparing playable Final Check review…').first().waitFor({ state: 'visible' });
   assert.equal(await page.locator('.final-check-card').count(), 0);
+  assert.equal(await page.locator('#pieceConflictToast').count(), 0);
+  assert.match(await page.evaluate(function () { return localStorage.getItem('rm-content-piece-recovery-v1'); }), /previous-workflow-state/);
   await page.goto(base + '/#upload-files');
   await page.getByText('Final video ready — preparing playable Final Check review…').first().waitFor({ state: 'visible' });
 });

@@ -26,7 +26,7 @@ function draftHarness() {
   return { context, values, messages };
 }
 
-test('a newer server timestamp never deletes different local notes', async () => {
+test('a newer server timestamp preserves different local notes without a global banner', async () => {
   const { context, values, messages } = draftHarness();
   const id = 'test-piece';
   values.set('rm-content-piece-drafts-v1', JSON.stringify({
@@ -43,7 +43,20 @@ test('a newer server timestamp never deletes different local notes', async () =>
   assert.match(values.get('rm-content-piece-drafts-v1'), /Four hours of new work/);
   assert.match(values.get('rm-content-piece-recovery-v1'), /Four hours of new work/);
   assert.equal(context.pieces[id].notesHtml, '<p>Old text</p>');
-  assert.match(messages[0], /unsynced local draft/);
+  assert.equal(messages.length, 0);
+});
+
+test('a stale workflow-only snapshot is preserved quietly while the server card stays current', async () => {
+  const { context, values, messages } = draftHarness();
+  const id = 'test-piece';
+  values.set('rm-content-piece-drafts-v1', JSON.stringify({
+    [id]: { revision: 'old-stage', piece: { id, title: 'My post', notesHtml: '<p>Saved</p>', stage: 'final_check' } }
+  }));
+  context.pieces[id] = { id, title: 'My post', notesHtml: '<p>Saved</p>', stage: 'scheduled' };
+  await context.recoverPieceDrafts([]);
+  assert.equal(context.pieces[id].stage, 'scheduled');
+  assert.match(values.get('rm-content-piece-recovery-v1'), /old-stage/);
+  assert.equal(messages.length, 0);
 });
 
 test('an acknowledged identical draft can be cleared despite a changed timestamp', async () => {

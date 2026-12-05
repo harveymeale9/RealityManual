@@ -2652,7 +2652,6 @@
   // and let the writer inspect the browser copy before resuming work.
   function recoverPieceDrafts(rows) {
     var drafts = readPieceDrafts();
-    var unresolved = 0;
     Object.keys(drafts).forEach(function (id) {
       var draft = drafts[id];
       if (!draft || !draft.piece || !draft.piece.id) return;
@@ -2666,10 +2665,12 @@
         clearPieceDraftSnapshot(id, draft.revision);
         return;
       }
+      // A browser snapshot may differ only because publication or another
+      // device changed the card after it was saved. Keep the copy available
+      // in Draft Recovery, but do not raise a global warning on every visit.
+      // A failed live save or a real 409 still gets its own visible warning.
       protectPieceDraft(id, draft);
-      unresolved++;
     });
-    if (unresolved) showPieceConflict(unresolved + ' unsynced local draft' + (unresolved === 1 ? ' was' : 's were') + ' found. Open Draft Recovery to copy and review your work before editing.', true);
     return Promise.resolve(rows);
   }
 
