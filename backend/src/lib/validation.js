@@ -84,6 +84,8 @@ function validateCheckoutInput(body = {}) {
     errors.postal_code = `Postal code must be ${POSTAL_MAX} characters or fewer.`;
   } else if (typeof country_code === 'string' && country_code.trim().toUpperCase() === 'FR' && !/^\d{5}$/.test(postal_code.trim())) {
     errors.postal_code = 'Enter a French postal code with five digits.';
+  } else if (typeof country_code === 'string' && country_code.trim().toUpperCase() === 'GR' && !/^\d{3} ?\d{2}$/.test(postal_code.trim())) {
+    errors.postal_code = 'Enter a Greek postcode with five digits, such as 123 45.';
   } else if (typeof country_code === 'string' && country_code.trim().toUpperCase() === 'NL' && !/^[1-9]\d{3} ?[A-Za-z]{2}$/.test(postal_code.trim())) {
     errors.postal_code = 'Enter a Dutch postcode in the format 1234 AB.';
   }

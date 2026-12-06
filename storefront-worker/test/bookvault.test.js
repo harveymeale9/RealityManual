@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertActive, cancelUnpaidDraft, orderPayload, submitOrder } from '../src/bookvault.js';
+import { validateCheckoutInput } from '../src/validation.js';
 
 const env = { BOOKVAULT_API_KEY: 'test-key', BOOKVAULT_TITLE_ISBN: '9658364000016' };
 const order = {
@@ -53,6 +54,21 @@ test('existing DocRef prevents a duplicate BookVault POST', async () => {
 test('BookVault payload repairs an older unspaced Canadian postal code', () => {
   const payload = orderPayload({ ...order, country: 'CA', postal_code: 'K1A0B1' }, env.BOOKVAULT_TITLE_ISBN);
   assert.equal(payload.Address.Postcode, 'K1A 0B1');
+});
+
+test('BookVault payload formats a customer-confirmed Greek postcode without changing its digits', () => {
+  const payload = orderPayload({ ...order, country: 'GR', postal_code: '11524' }, env.BOOKVAULT_TITLE_ISBN);
+  assert.equal(payload.Address.Postcode, '115 24');
+  assert.throws(() => orderPayload({ ...order, country: 'GR', postal_code: '1152' }, env.BOOKVAULT_TITLE_ISBN),
+    /invalid/);
+});
+
+test('Greek checkout rejects an incomplete postcode before payment', () => {
+  const input = { customer_name: 'Test Customer', email: 'test@example.test', phone: '1234567890',
+    country_code: 'GR', street1: '1 Test Road', city: 'Athens', postal_code: '1152' };
+  assert.equal(validateCheckoutInput(input).postal_code, 'Enter a Greek postcode with five digits, such as 123 45.');
+  assert.equal(validateCheckoutInput({ ...input, postal_code: '11524' }).postal_code, undefined);
+  assert.equal(validateCheckoutInput({ ...input, postal_code: '115 24' }).postal_code, undefined);
 });
 
 test('refund cancellation refuses an active BookVault order', async () => {

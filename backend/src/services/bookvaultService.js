@@ -87,7 +87,8 @@ function orderPayload(order) {
       Address2: order.street2 || '',
       Town: order.city,
       County: order.state || order.city,
-      Postcode: order.postal_code,
+      Postcode: String(order.country).toUpperCase() === 'GR' && /^\d{3} ?\d{2}$/.test(String(order.postal_code).trim())
+        ? String(order.postal_code).trim().replace(/^(\d{3}) ?(\d{2})$/, '$1 $2') : order.postal_code,
       Country: { ISO_Code: order.country },
       TelNumber: order.phone,
       Email: order.email,

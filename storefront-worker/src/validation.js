@@ -14,6 +14,12 @@ export function normalizePostalCode(country, value) {
   const postal = value.trim();
   const code = String(country).trim().toUpperCase();
   if (code === 'FR') return /^\d{5}$/.test(postal) ? postal : null;
+  // Greek addresses display five digits as three, a space, then two.
+  // /Dispatch may quote an unspaced code while /Order rejects it.
+  if (code === 'GR') {
+    const parts = /^(\d{3}) ?(\d{2})$/.exec(postal);
+    return parts ? `${parts[1]} ${parts[2]}` : null;
+  }
   if (code === 'NL') {
     const parts = /^([1-9]\d{3}) ?([A-Z]{2})$/.exec(postal.toUpperCase());
     return parts ? `${parts[1]} ${parts[2]}` : null;
@@ -45,6 +51,10 @@ export function validateCheckoutInput(body = {}) {
   if (!errors.postal_code && typeof body.country_code === 'string' && body.country_code.trim().toUpperCase() === 'FR' &&
       !normalizePostalCode('FR', body.postal_code)) {
     errors.postal_code = 'Enter a French postal code with five digits.';
+  }
+  if (!errors.postal_code && typeof body.country_code === 'string' && body.country_code.trim().toUpperCase() === 'GR' &&
+      !normalizePostalCode('GR', body.postal_code)) {
+    errors.postal_code = 'Enter a Greek postcode with five digits, such as 123 45.';
   }
   if (!errors.postal_code && typeof body.country_code === 'string' && body.country_code.trim().toUpperCase() === 'NL' &&
       !normalizePostalCode('NL', body.postal_code)) {
