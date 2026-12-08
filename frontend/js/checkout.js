@@ -380,6 +380,13 @@
 
   function applyQuote(data, address) {
     currentTotalCents = data.total_price_cents;
+    // A supplier tariff change can make a prior untracked selection more
+    // expensive than tracked. Keep the form state aligned with the safe
+    // service returned by the server before the customer pays.
+    if (address.shippingOption === 'untracked' && data.shipping_option === 'tracked') {
+      shippingOption = 'tracked';
+      address.shippingOption = 'tracked';
+    }
     lastQuote = { ...address, totalPriceCents: data.total_price_cents, voucherInvalid: Boolean(data.voucher_invalid) };
     updateMadeToOrderNote();
     const voucherField = form.querySelector('[data-field="voucher_code"]');

@@ -82,6 +82,10 @@ test('a dearer untracked Thai service is not offered on a fresh quote', async ()
     const quote = await bookvault.getShippingQuote({ countryCode: 'TH', postalCode: '10110', quantity: 1 });
     assert.equal(quote.serviceId, 122);
     assert.deepEqual(quote.options, [{ option: 'tracked', gbpCents: 2256 }]);
+    const priorChoice = await bookvault.getShippingQuote({ countryCode: 'TH', postalCode: '10110', quantity: 1, shippingOption: 'untracked' });
+    assert.equal(priorChoice.serviceId, 122);
+    assert.equal(priorChoice.shippingOption, 'tracked');
+    assert.deepEqual(priorChoice.options, [{ option: 'tracked', gbpCents: 2256 }]);
   } finally {
     global.fetch = originalFetch;
   }

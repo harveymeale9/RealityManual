@@ -49,11 +49,10 @@ async function bookvaultQuote(env, countryCode, postalCode, quantity, shippingOp
   const untracked = valid.filter((service) => service.Tracked === false);
   const cheapestTracked = tracked.length ? cheapest(tracked) : null;
   const cheapestUntracked = untracked.length ? cheapest(untracked) : null;
-  // A dearer untracked service is never a useful fresh checkout choice.
-  // Preserve an explicit in-progress untracked selection if tariffs move
-  // between quotes, so the buyer can see and change it rather than losing it.
+  // Never offer untracked when tracked costs the same or less, even if a
+  // previously selected untracked service becomes dearer between quotes.
   const offerUntracked = cheapestUntracked && countryCode !== 'US' &&
-    (!cheapestTracked || Number(cheapestUntracked.DelTotal) < Number(cheapestTracked.DelTotal) || shippingOption === 'untracked');
+    (!cheapestTracked || Number(cheapestUntracked.DelTotal) < Number(cheapestTracked.DelTotal));
   const preferred = countryCode === 'US' ? valid.find((service) => service.ServName === PREFERRED_US_SERVICE && service.Tracked === true) : null;
   if (countryCode === 'US' && !cheapestTracked) throw new Error('No tracked US delivery service is available.');
   const normal = countryCode === 'US' ? (preferred || cheapestTracked) : cheapest(valid);
@@ -63,7 +62,7 @@ async function bookvaultQuote(env, countryCode, postalCode, quantity, shippingOp
     Number(cheapestTracked.DelTotal) - Number(normal.DelTotal) <= 0.50
     ? cheapestTracked : normal;
   const chosen = shippingOption === 'tracked' ? cheapestTracked
-    : shippingOption === 'untracked' && countryCode !== 'US' ? cheapestUntracked
+    : shippingOption === 'untracked' && countryCode !== 'US' ? (offerUntracked ? cheapestUntracked : cheapestTracked)
       : shippingOption === 'auto' ? defaultService : null;
   if (!chosen) throw new Error('The selected shipping service is unavailable for this destination.');
   return {

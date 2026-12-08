@@ -289,17 +289,17 @@ async function getShippingQuote({ countryCode, postalCode, quantity = 1, shippin
   const untracked = valid.filter((s) => s.Tracked === false);
   const cheapestTracked = tracked.length ? cheapest(tracked) : null;
   const cheapestUntracked = untracked.length ? cheapest(untracked) : null;
-  // Keep an already selected untracked service visible if a later quote
-  // changes, but do not offer it afresh when tracked costs no more.
+  // Never offer untracked when tracked costs the same or less, including
+  // when an earlier untracked selection becomes dearer between quotes.
   const offerUntracked = cheapestUntracked && countryCode !== 'US' &&
-    (!cheapestTracked || Number(cheapestUntracked.DelTotal) < Number(cheapestTracked.DelTotal) || shippingOption === 'untracked');
+    (!cheapestTracked || Number(cheapestUntracked.DelTotal) < Number(cheapestTracked.DelTotal));
   const preferred = countryCode === 'US' ? valid.find((s) => s.ServName === PREFERRED_SERVICE_NAME && s.Tracked === true) : null;
   if (countryCode === 'US' && !cheapestTracked) throw new Error('No tracked US delivery service is available.');
   const normal = countryCode === 'US' ? (preferred || cheapestTracked) : cheapest(valid);
   const defaultService = normal.Tracked === false && cheapestTracked &&
     Number(cheapestTracked.DelTotal) - Number(normal.DelTotal) <= 0.50 ? cheapestTracked : normal;
   const chosen = shippingOption === 'tracked' ? cheapestTracked
-    : shippingOption === 'untracked' && countryCode !== 'US' ? cheapestUntracked
+    : shippingOption === 'untracked' && countryCode !== 'US' ? (offerUntracked ? cheapestUntracked : cheapestTracked)
       : shippingOption === 'auto' ? defaultService : null;
   if (!chosen) throw new Error('The selected shipping service is unavailable for this destination.');
 

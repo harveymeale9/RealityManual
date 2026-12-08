@@ -25,6 +25,7 @@ test('checkout explains untracked shipping, re-quotes tracked choice, and defaul
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const seen = [];
+  let trackedNowCheaperInCanada = false;
   await page.route('https://js.stripe.com/v3/', (route) => route.fulfill({ contentType: 'text/javascript', body: `
     window.Stripe = () => ({ elements: () => ({ create: () => ({ mount() {}, on(_name, cb) { cb(); } }), update() {} }) });
   ` }));
@@ -37,14 +38,14 @@ test('checkout explains untracked shipping, re-quotes tracked choice, and defaul
       seen.push(body);
       const french = body.country_code === 'FR';
       const thai = body.country_code === 'TH';
-      const selected = body.shipping_option === 'auto' ? (french || thai ? 'tracked' : 'untracked') : body.shipping_option;
+      const selected = trackedNowCheaperInCanada ? 'tracked' : body.shipping_option === 'auto' ? (french || thai ? 'tracked' : 'untracked') : body.shipping_option;
       const untracked = thai ? 3394 : french ? 1319 : 2262;
-      const tracked = thai ? 2932 : french ? 1355 : 4962;
+      const tracked = thai ? 2932 : french ? 1355 : trackedNowCheaperInCanada ? 2000 : 4962;
       const price = selected === 'tracked' ? tracked : untracked;
       return route.fulfill({ json: { book_subtotal_cents: 6500, voucher_discount_cents: 0,
         shipping_price_cents: price, total_price_cents: 6500 + price,
         shipping_option: selected, shipping_options: [
-          ...(thai ? [] : [{ option: 'untracked', priceCents: untracked }]), { option: 'tracked', priceCents: tracked }],
+          ...(thai || trackedNowCheaperInCanada ? [] : [{ option: 'untracked', priceCents: untracked }]), { option: 'tracked', priceCents: tracked }],
         quantity: 1, shipping_upgraded: false, voucher_invalid: false } });
     }
     return route.fulfill({ status: 204 });
@@ -63,6 +64,20 @@ test('checkout explains untracked shipping, re-quotes tracked choice, and defaul
   await page.getByText('$49.62', { exact: true }).first().waitFor();
   assert.equal(seen.at(-1).shipping_option, 'tracked');
   assert.equal(await page.locator('#summary-total').innerText(), '$114.62');
+  await page.locator('#shipping-untracked-row').click();
+  await page.getByText('$22.62', { exact: true }).first().waitFor();
+  trackedNowCheaperInCanada = true;
+  await page.fill('#postal_code', 'M5V 2T7');
+  await page.locator('#summary-shipping').getByText('$20.00').waitFor();
+  assert.equal(seen.at(-1).shipping_option, 'untracked');
+  assert.equal(await page.locator('#shipping-options input:checked').inputValue(), 'tracked');
+  assert.equal(await page.locator('#shipping-untracked-row').isVisible(), false);
+  await page.fill('#postal_code', 'M5V 2T8');
+  for (let attempt = 0; attempt < 40 && seen.at(-1).postal_code !== 'M5V 2T8'; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(seen.at(-1).postal_code, 'M5V 2T8');
+  assert.equal(seen.at(-1).shipping_option, 'tracked');
   await page.selectOption('#country_code', 'FR');
   await page.fill('#postal_code', '75001');
   await page.locator('#summary-shipping').getByText('$13.55').waitFor();
