@@ -52,6 +52,9 @@ test('checkout explains untracked shipping, re-quotes tracked choice, and defaul
   await page.selectOption('#country_code', 'CA');
   await page.fill('#postal_code', 'M5V 2T6');
   await page.locator('#shipping-options').waitFor({ state: 'visible' });
+  const choiceTop = await page.locator('#shipping-options').evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
+  const paymentTop = await page.locator('#submit-button').evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
+  assert(choiceTop < paymentTop, 'delivery choice must appear before the payment button on phones');
   assert.equal(await page.locator('#shipping-options input:checked').inputValue(), 'untracked');
   assert.match(await page.locator('#shipping-tracking-note').innerText(), /no tracking updates or delivery confirmation/i);
   assert.equal(await page.locator('#summary-shipping').innerText(), '$22.62');

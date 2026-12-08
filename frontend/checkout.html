@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Archivo:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=20261208-shipping-options" />
+  <link rel="stylesheet" href="css/style.css?v=20261208-shipping-choice-placement" />
 </head>
 <body>
   <header class="site-header">
@@ -98,6 +98,15 @@
             <div class="field-error"></div>
           </div>
 
+          <fieldset id="shipping-options" class="shipping-options" hidden>
+            <legend>Delivery service</legend>
+            <label id="shipping-untracked-row" hidden><input type="radio" name="shipping_option" value="untracked" />
+              <span>Untracked <small id="shipping-untracked-price"></small></span></label>
+            <label id="shipping-tracked-row" hidden><input type="radio" name="shipping_option" value="tracked" />
+              <span>Tracked <small id="shipping-tracked-price"></small></span></label>
+            <p id="shipping-tracking-note"></p>
+          </fieldset>
+
           <div class="field" data-field="voucher_code">
             <label for="voucher_code">Voucher code (optional)</label>
             <input type="text" id="voucher_code" name="voucher_code" maxlength="32" autocomplete="off" placeholder="Enter voucher code" />
@@ -129,14 +138,6 @@
           <span>Shipping</span>
           <span id="summary-shipping">-</span>
         </div>
-        <fieldset id="shipping-options" class="shipping-options" hidden>
-          <legend>Delivery service</legend>
-          <label id="shipping-untracked-row" hidden><input type="radio" name="shipping_option" value="untracked" />
-            <span>Untracked <small id="shipping-untracked-price"></small></span></label>
-          <label id="shipping-tracked-row" hidden><input type="radio" name="shipping_option" value="tracked" />
-            <span>Tracked <small id="shipping-tracked-price"></small></span></label>
-          <p id="shipping-tracking-note"></p>
-        </fieldset>
         <p id="shipping-origin-note" class="shipping-origin-note" hidden>
           Shipping is higher because your book is printed and bound to order by a specialist book manufacturer in England and shipped from there.
         </p>
