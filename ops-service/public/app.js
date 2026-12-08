@@ -895,6 +895,7 @@
     top = top.concat(leaders);
     var shown = top.reduce(function (sum, row) { return sum + row.orders; }, 0);
     if (total > shown) top.push({ name: 'Other non-EU countries', orders: total - shown });
+    top.sort(function (a, b) { return b.orders - a.orders; });
     var angle = 0;
     var stops = top.map(function (row, index) {
       var start = angle;
@@ -911,7 +912,7 @@
       '" style="background:conic-gradient(' + stops.join(',') + ')"></div>' +
       '<p>' + total + ' paid order' + (total === 1 ? '' : 's') + ' · all time</p></div>' +
       '<ul class="sales-country-legend" aria-label="Country shares of paid orders">' + legend + '</ul></div>' +
-      '<p class="analytics-definition">EU combines its 27 member countries. GB is separate. Other non-EU countries are the remaining destinations listed below.</p>';
+      '<p class="sales-country-note">EU includes its 27 member countries, not GB. Other non-EU countries are listed below.</p>';
   }
 
   function renderSalesAnalytics() {

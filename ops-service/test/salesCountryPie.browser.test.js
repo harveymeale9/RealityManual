@@ -46,4 +46,23 @@ test('country sales pie shows complete paid-order shares and stays readable on m
   assert.match(await page.locator('.sales-country-pie').getAttribute('aria-label'), /<UNSAFE>: 5/);
   assert.equal(await page.locator('.sales-country-viz').evaluate(function (node) { return getComputedStyle(node).flexDirection; }), 'column');
   assert.equal(await page.evaluate(function () { return document.documentElement.scrollWidth <= innerWidth; }), true);
+  await page.evaluate(function (renderer) {
+    const escapeHtml = function (value) { return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+    const pie = new Function('escapeHtml', renderer + '\nreturn salesCountryPieHtml;')(escapeHtml);
+    document.querySelector('.sales-country-block').innerHTML = pie([
+      { country: 'EU', orders: 0 }, { country: 'DE', orders: 17 },
+      { country: 'GB', orders: 16 }, { country: 'US', orders: 103 },
+      { country: 'AU', orders: 16 }, { country: 'CA', orders: 15 },
+      { country: 'NZ', orders: 3 }, { country: 'JP', orders: 2 },
+      { country: 'NO', orders: 2 }, { country: 'CH', orders: 2 },
+      { country: 'SG', orders: 2 }, { country: 'IN', orders: 2 }
+    ], 180);
+  }, source.slice(start, end));
+  assert.deepEqual(await page.locator('.sales-country-legend li span').allTextContents(),
+    ['US', 'EU', 'GB', 'AU', 'CA', 'Other non-EU countries', 'NZ']);
+  assert.equal(await page.locator('.sales-country-note').evaluate(function (note) {
+    const card = note.closest('.sales-country-block').getBoundingClientRect();
+    const rect = note.getBoundingClientRect();
+    return rect.left >= card.left && rect.right <= card.right;
+  }), true);
 });
