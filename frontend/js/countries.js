@@ -37,7 +37,7 @@ window.RM_OTHER_COUNTRIES = [
   ['EG', 'Egypt'], ['SV', 'El Salvador'], ['GQ', 'Equatorial Guinea'], ['ER', 'Eritrea'],
   ['EE', 'Estonia'], ['SZ', 'Eswatini'], ['ET', 'Ethiopia'], ['FJ', 'Fiji'],
   ['FI', 'Finland'], ['GA', 'Gabon'], ['GM', 'Gambia'], ['GE', 'Georgia'],
-  ['GH', 'Ghana'], ['GR', 'Greece'], ['GD', 'Grenada'], ['GT', 'Guatemala'],
+  ['GH', 'Ghana'], ['GR', 'Greece'], ['GD', 'Grenada'], ['GL', 'Greenland'], ['GT', 'Guatemala'],
   ['GN', 'Guinea'], ['GW', 'Guinea-Bissau'], ['GY', 'Guyana'], ['HT', 'Haiti'],
   ['HN', 'Honduras'], ['HK', 'Hong Kong'], ['HU', 'Hungary'], ['IS', 'Iceland'],
   ['IN', 'India'], ['ID', 'Indonesia'], ['IR', 'Iran'], ['IQ', 'Iraq'],

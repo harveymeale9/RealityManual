@@ -17,8 +17,8 @@ router.post('/calculate', async (req, res) => {
     return res.status(400).json({ error: 'invalid_country_code', message: 'Please select a valid country.' });
   }
 
-  if (!postalCode || (countryCode === 'FR' && !/^\d{5}$/.test(postalCode))) {
-    return res.status(400).json({ error: 'invalid_postal_code', message: countryCode === 'FR' ? 'Enter a French postal code with five digits.' : 'Please enter a postal/ZIP code.' });
+  if (!postalCode || (countryCode === 'FR' && !/^\d{5}$/.test(postalCode)) || (countryCode === 'DK' && /^39\d{2}$/.test(postalCode))) {
+    return res.status(400).json({ error: 'invalid_postal_code', message: countryCode === 'DK' && /^39\d{2}$/.test(postalCode) ? 'This postcode is in Greenland. Select Greenland as the delivery country.' : countryCode === 'FR' ? 'Enter a French postal code with five digits.' : 'Please enter a postal/ZIP code.' });
   }
 
   if (quantity === null) {

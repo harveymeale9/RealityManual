@@ -251,6 +251,38 @@ test('a Dutch postcode requires four digits and two letters before quote or paym
   sqlite.close();
 });
 
+test('Greenland postcode cannot be priced as Denmark or reach payment', async () => {
+  const { sqlite, env } = fixture();
+  let quoteCalls = 0;
+  let paymentCalls = 0;
+  const deps = {
+    quote: async (_env, country, postcode) => {
+      quoteCalls++;
+      assert.equal(country, 'GL');
+      assert.equal(postcode, '3900');
+      return totals;
+    },
+    payments: () => ({ paymentIntents: { create: async () => { paymentCalls++; return { id: 'pi_gl', client_secret: 'secret' }; } } }),
+  };
+  const wrongCountry = { ...body, country_code: 'DK', city: 'Nuuk', postal_code: '3900' };
+  const quote = await checkoutRoute(makeRequest('/api/shipping/calculate', wrongCountry), env,
+    '/api/shipping/calculate', deps);
+  assert.equal(quote.status, 400);
+  assert.match((await quote.json()).message, /select Greenland/i);
+  const payment = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', wrongCountry), env,
+    '/api/checkout/create-payment-intent', deps);
+  assert.equal(payment.status, 400);
+  assert.match((await payment.json()).fields.postal_code, /select Greenland/i);
+  assert.equal(quoteCalls, 0);
+  assert.equal(paymentCalls, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 0);
+  const correctCountry = await checkoutRoute(makeRequest('/api/shipping/calculate',
+    { ...wrongCountry, country_code: 'GL' }), env, '/api/shipping/calculate', deps);
+  assert.equal(correctCountry.status, 200);
+  assert.equal(quoteCalls, 1);
+  sqlite.close();
+});
+
 test('a signed-style paid webhook changes only the matching fully paid order', async () => {
   const { sqlite, env } = fixture();
   const create = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', body), env,

@@ -88,6 +88,8 @@ function validateCheckoutInput(body = {}) {
     errors.postal_code = 'Enter a Greek postcode with five digits, such as 123 45.';
   } else if (typeof country_code === 'string' && country_code.trim().toUpperCase() === 'NL' && !/^[1-9]\d{3} ?[A-Za-z]{2}$/.test(postal_code.trim())) {
     errors.postal_code = 'Enter a Dutch postcode in the format 1234 AB.';
+  } else if (typeof country_code === 'string' && country_code.trim().toUpperCase() === 'DK' && /^39\d{2}$/.test(postal_code.trim())) {
+    errors.postal_code = 'This postcode is in Greenland. Select Greenland as the delivery country.';
   }
 
   if (body.quantity !== undefined && normalizeQuantity(body.quantity) === null) {

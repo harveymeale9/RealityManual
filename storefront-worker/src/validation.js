@@ -24,6 +24,9 @@ export function normalizePostalCode(country, value) {
     const parts = /^([1-9]\d{3}) ?([A-Z]{2})$/.exec(postal.toUpperCase());
     return parts ? `${parts[1]} ${parts[2]}` : null;
   }
+  // Greenland uses 39xx postcodes, but is a separate carrier destination
+  // from Denmark. A Danish quote can succeed for 3900 and fail after print.
+  if (code === 'DK' && /^39\d{2}$/.test(postal)) return null;
   if (code !== 'CA') return postal || null;
   const compact = postal.toUpperCase().replace(/[\s-]/g, '');
   return /^[A-Z][0-9][A-Z][0-9][A-Z][0-9]$/.test(compact)
@@ -59,6 +62,10 @@ export function validateCheckoutInput(body = {}) {
   if (!errors.postal_code && typeof body.country_code === 'string' && body.country_code.trim().toUpperCase() === 'NL' &&
       !normalizePostalCode('NL', body.postal_code)) {
     errors.postal_code = 'Enter a Dutch postcode in the format 1234 AB.';
+  }
+  if (!errors.postal_code && typeof body.country_code === 'string' && body.country_code.trim().toUpperCase() === 'DK' &&
+      /^39\d{2}$/.test(body.postal_code.trim())) {
+    errors.postal_code = 'This postcode is in Greenland. Select Greenland as the delivery country.';
   }
   if (normalizeQuantity(body.quantity) === null) errors.quantity = 'Quantity must be a whole number between 1 and 20.';
   if (body.review_request_opt_in !== undefined && typeof body.review_request_opt_in !== 'boolean') errors.review_request_opt_in = 'Review email preference must be true or false.';

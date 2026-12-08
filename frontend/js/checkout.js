@@ -305,6 +305,13 @@
       trackQuoteState('needs_postcode');
       return;
     }
+    if (countryCode === 'DK' && /^39\d{2}$/.test(postalCode)) {
+      summaryShipping.textContent = 'Select Greenland';
+      summaryTotal.textContent = '-';
+      showFormError('This postcode is in Greenland. Select Greenland as the delivery country.');
+      trackQuoteState('needs_country_correction');
+      return;
+    }
     if (countryCode === 'NL' && !/^[1-9]\d{3} ?[A-Za-z]{2}$/.test(postalCode)) {
       summaryShipping.textContent = 'Check postcode';
       summaryTotal.textContent = '-';
