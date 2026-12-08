@@ -142,7 +142,7 @@ window.RMVoice = (function () {
   }
 
   // attachmentFiles (optional): one File/Blob or an array of up to eight
-  // supported images/MP4s, sent as multipart alongside text/mode.
+  // supported images/MP3s/MP4s, sent as multipart alongside text/mode.
   // replyToId (optional): the id of an earlier voice_messages row this
   // message is a tap-to-reply response to — see server.js's promptText
   // wiring for how it's used.

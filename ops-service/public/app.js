@@ -1838,10 +1838,10 @@
             '</div>' +
             '<div class="pm-image-preview" id="pmImagePreview" hidden></div>' +
             '<div class="pm-input-row">' +
-              '<button type="button" class="pm-attach-btn" id="pmAttachBtn" title="Attach images or MP4 videos" aria-label="Attach images or MP4 videos">' +
+              '<button type="button" class="pm-attach-btn" id="pmAttachBtn" title="Attach images, MP3 audio or MP4 video" aria-label="Attach images, MP3 audio or MP4 video">' +
                 '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21.44 11.05 12.25 20.24a5 5 0 0 1-7.07-7.07l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95L9.83 18.5a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>' +
               '</button>' +
-              '<input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,.mp4" id="pmImageInput" multiple hidden />' +
+              '<input type="file" accept="image/png,image/jpeg,image/gif,image/webp,audio/mpeg,.mp3,video/mp4,.mp4" id="pmImageInput" multiple hidden />' +
               '<button type="button" class="pm-mic-btn" id="pmMicBtn" title="Record voice message" aria-label="Record voice message">' +
                 '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>' +
               '</button>' +
@@ -1961,19 +1961,30 @@
         var imageGrid = document.createElement('div');
         imageGrid.className = 'pm-msg-images';
         images.forEach(function (image, index) {
+          var isAudio = String(image.mime || image.type || '').toLowerCase() === 'audio/mpeg' || /\.mp3$/i.test(image.name || '');
           var isVideo = String(image.mime || image.type || '').toLowerCase() === 'video/mp4' || /\.mp4$/i.test(image.name || '');
-          var media = document.createElement(isVideo ? 'video' : 'img');
+          var media = document.createElement(isAudio ? 'audio' : isVideo ? 'video' : 'img');
           media.className = 'pm-msg-image';
-          if (isVideo) { media.controls = true; media.preload = 'metadata'; media.playsInline = true; }
-          else media.alt = image.name || ('Attached image ' + (index + 1));
+          if (isAudio || isVideo) { media.controls = true; media.preload = 'metadata'; media.title = image.name || (isAudio ? 'MP3 audio' : 'MP4 video'); }
+          if (isVideo) media.playsInline = true;
+          if (!isAudio && !isVideo) media.alt = image.name || ('Attached image ' + (index + 1));
           if (image.url) media.src = image.url;
-          else if (isVideo) media.src = URL.createObjectURL(image);
+          else if (isAudio || isVideo) media.src = URL.createObjectURL(image);
           else {
             var reader = new FileReader();
             reader.onload = function () { media.src = reader.result; };
             reader.readAsDataURL(image);
           }
-          imageGrid.appendChild(media);
+          if (isAudio) {
+            var audioWrap = document.createElement('div');
+            audioWrap.className = 'pm-msg-audio-wrap';
+            audioWrap.appendChild(media);
+            var audioName = document.createElement('span');
+            audioName.className = 'pm-msg-file-name';
+            audioName.textContent = image.name || 'MP3 audio';
+            audioWrap.appendChild(audioName);
+            imageGrid.appendChild(audioWrap);
+          } else imageGrid.appendChild(media);
         });
         el.appendChild(imageGrid);
       }
@@ -2105,7 +2116,7 @@
       return wrap;
     }
 
-    // --- Image/MP4 attach: picker, paste, and drop all append to the same
+    // --- Image/MP3/MP4 attach: picker, paste, and drop all append to the same
     // eight-file tray. Each preview can be removed independently.
     var pendingImages = [];
     var pendingPreviewUrls = [];
@@ -2126,10 +2137,12 @@
       pendingImages.forEach(function (file, index) {
         var item = document.createElement('div');
         item.className = 'pm-image-preview-item';
+        var isAudio = file.type === 'audio/mpeg' || /\.mp3$/i.test(file.name || '');
         var isVideo = file.type === 'video/mp4' || /\.mp4$/i.test(file.name || '');
-        var media = document.createElement(isVideo ? 'video' : 'img');
-        media.title = file.name || (isVideo ? 'MP4 video' : 'Image ' + (index + 1));
-        if (isVideo) {
+        var media = document.createElement(isAudio ? 'div' : isVideo ? 'video' : 'img');
+        media.title = file.name || (isAudio ? 'MP3 audio' : isVideo ? 'MP4 video' : 'Image ' + (index + 1));
+        if (isAudio) { media.className = 'pm-audio-preview'; media.textContent = 'MP3'; }
+        else if (isVideo) {
           media.muted = true; media.playsInline = true; media.preload = 'metadata';
           media.src = URL.createObjectURL(file); pendingPreviewUrls.push(media.src);
         }
@@ -2156,7 +2169,7 @@
     }
     function addPendingImages(files) {
       Array.prototype.slice.call(files || []).forEach(function (file) {
-        var allowed = (file.type && file.type.indexOf('image/') === 0) || file.type === 'video/mp4' || /\.mp4$/i.test(file.name || '');
+        var allowed = (file.type && file.type.indexOf('image/') === 0) || file.type === 'audio/mpeg' || /\.mp3$/i.test(file.name || '') || file.type === 'video/mp4' || /\.mp4$/i.test(file.name || '');
         if (pendingImages.length < 8 && allowed) pendingImages.push(file);
       });
       renderPendingImages();

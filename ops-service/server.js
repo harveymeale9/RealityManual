@@ -5714,8 +5714,8 @@ app.post('/api/voice/monitors/:id/cancel', function (req, res) {
 });
 
 // Durable Project Manager attachments. Images are supplied to Codex through
-// its native image flags; MP4s remain ordinary host files so Codex can inspect
-// them with ffprobe/ffmpeg without pretending that a video is an image.
+// its native image flags; MP3/MP4 files remain ordinary host files so Codex
+// can inspect them without pretending that audio or video is an image.
 const voiceMessageUpload = multer({
   dest: path.join(DATA_DIR, 'tmp'),
   limits: { fileSize: 500 * 1024 * 1024, files: 8 }
@@ -5759,7 +5759,7 @@ app.post('/api/voice/messages', voiceMessageUpload.fields([
   if (mode !== 'respond' && mode !== 'execute') { cleanupUpload(); return res.status(400).json({ error: 'invalid_mode' }); }
   if (uploadedFiles.some(function (file) { return !voiceAttachments.extensionForUpload(file); })) {
     cleanupUpload();
-    return res.status(415).json({ error: 'unsupported_attachment_type', message: 'Project Manager accepts PNG, JPEG, GIF, WebP and MP4 files.' });
+    return res.status(415).json({ error: 'unsupported_attachment_type', message: 'Project Manager accepts PNG, JPEG, GIF, WebP, MP3 and MP4 files.' });
   }
 
   const id = crypto.randomBytes(16).toString('hex');
@@ -5776,7 +5776,7 @@ app.post('/api/voice/messages', voiceMessageUpload.fields([
       attachmentRecords.push({
         file: storedName,
         name: String(file.originalname || ('attachment-' + (index + 1))).slice(0, 200),
-        mime: extension === '.mp4' ? 'video/mp4' : file.mimetype,
+        mime: extension === '.mp4' ? 'video/mp4' : extension === '.mp3' ? 'audio/mpeg' : file.mimetype,
         size: Number(file.size) || 0
       });
     });
