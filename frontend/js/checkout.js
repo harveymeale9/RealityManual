@@ -164,14 +164,14 @@
 
   function populateCountrySelect() {
     const priorityGroup = document.createElement('optgroup');
-    priorityGroup.label = 'Ships with a calculated rate';
+    priorityGroup.label = 'Popular destinations';
     window.RM_PRIORITY_COUNTRIES.forEach(([code, name]) => {
       priorityGroup.appendChild(new Option(name, code));
     });
 
     const otherGroup = document.createElement('optgroup');
-    otherGroup.label = 'Other countries (Rest of World shipping rate)';
-    window.RM_OTHER_COUNTRIES.forEach(([code, name]) => {
+    otherGroup.label = 'Other destinations (shipping calculated at checkout)';
+    [...window.RM_OTHER_COUNTRIES].sort((a, b) => a[1].localeCompare(b[1])).forEach(([code, name]) => {
       otherGroup.appendChild(new Option(name, code));
     });
 

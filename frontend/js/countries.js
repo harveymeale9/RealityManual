@@ -1,8 +1,8 @@
-// ISO 3166-1 alpha-2 country codes, used to populate the checkout country
-// select. PRIORITY_COUNTRIES are the countries with an explicit shipping
-// rate configured in the backend (CLAUDE.md §16); everything else falls
-// back to the backend's REST_OF_WORLD shipping rate, but the customer's
-// real country is still stored on the order for Lulu fulfillment.
+// BookVault /Countries destination codes, used to populate checkout. This
+// includes supplier-specific territory codes (for example IC, XK and PZ),
+// which must not be silently replaced with a nearby sovereign country.
+// Listing a destination does not guarantee service to every postcode: the
+// live /Dispatch quote must succeed before checkout can take payment.
 window.RM_PRIORITY_COUNTRIES = [
   ['US', 'United States'],
   ['CA', 'Canada'],
@@ -62,10 +62,27 @@ window.RM_OTHER_COUNTRIES = [
   ['SB', 'Solomon Islands'], ['SO', 'Somalia'], ['ZA', 'South Africa'], ['KR', 'South Korea'],
   ['SS', 'South Sudan'], ['ES', 'Spain'], ['LK', 'Sri Lanka'], ['SD', 'Sudan'],
   ['SR', 'Suriname'], ['SY', 'Syria'], ['TW', 'Taiwan'], ['TJ', 'Tajikistan'],
-  ['TZ', 'Tanzania'], ['TH', 'Thailand'], ['TL', 'Timor-Leste'], ['TG', 'Togo'],
+  ['TZ', 'Tanzania'], ['TH', 'Thailand'], ['TG', 'Togo'],
   ['TO', 'Tonga'], ['TT', 'Trinidad and Tobago'], ['TN', 'Tunisia'], ['TR', 'Turkey'],
   ['TM', 'Turkmenistan'], ['TV', 'Tuvalu'], ['UG', 'Uganda'], ['UA', 'Ukraine'],
   ['AE', 'United Arab Emirates'], ['UY', 'Uruguay'], ['UZ', 'Uzbekistan'], ['VU', 'Vanuatu'],
   ['VA', 'Vatican City'], ['VE', 'Venezuela'], ['VN', 'Vietnam'], ['YE', 'Yemen'],
   ['ZM', 'Zambia'], ['ZW', 'Zimbabwe'],
+  ['AX', 'Åland Islands'], ['AS', 'American Samoa'], ['AI', 'Anguilla'],
+  ['AW', 'Aruba'], ['BM', 'Bermuda'], ['BQ', 'Bonaire and Sint Eustatius'],
+  ['BV', 'Bouvet Island'], ['IO', 'British Indian Ocean Territory'],
+  ['VG', 'British Virgin Islands'], ['IC', 'Canary Islands'],
+  ['KY', 'Cayman Islands'], ['CX', 'Christmas Island'], ['CC', 'Cocos (Keeling) Islands'],
+  ['CK', 'Cook Islands'], ['CW', 'Curaçao'], ['FK', 'Falkland Islands'],
+  ['FO', 'Faroe Islands'], ['GF', 'French Guiana'], ['PF', 'French Polynesia'],
+  ['TF', 'French Southern Territories'], ['GI', 'Gibraltar'], ['GP', 'Guadeloupe'],
+  ['GU', 'Guam'], ['GG', 'Guernsey'], ['IM', 'Isle of Man'], ['JE', 'Jersey'],
+  ['XK', 'Kosovo'], ['MQ', 'Martinique'], ['YT', 'Mayotte'], ['MS', 'Montserrat'],
+  ['AN', 'Netherlands Antilles'], ['NC', 'New Caledonia'], ['NF', 'Norfolk Island'],
+  ['MP', 'Northern Mariana Islands'], ['PZ', 'Portuguese Islands'],
+  ['PR', 'Puerto Rico'], ['RE', 'Réunion'], ['BL', 'Saint Barthélemy'],
+  ['SH', 'Saint Helena'], ['MF', 'Saint Martin'], ['PM', 'Saint Pierre and Miquelon'],
+  ['SJ', 'Svalbard and Jan Mayen'], ['TC', 'Turks and Caicos Islands'],
+  ['UM', 'United States Minor Outlying Islands'], ['VI', 'U.S. Virgin Islands'],
+  ['WF', 'Wallis and Futuna'], ['EH', 'Western Sahara'],
 ];
