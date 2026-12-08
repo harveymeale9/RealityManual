@@ -103,6 +103,38 @@ test('changed quote and invalid input do not create a D1 order or Stripe Payment
   sqlite.close();
 });
 
+test('selected tracked option is re-quoted before payment and its exact service is saved', async () => {
+  const { sqlite, env } = fixture();
+  const seen = [];
+  const quote = async (_env, _country, _postcode, _quantity, choice) => {
+    seen.push(choice);
+    return { ...totals, shippingPriceCents: choice === 'tracked' ? 3000 : 1810,
+      totalPriceCents: choice === 'tracked' ? 9500 : 8310,
+      serviceId: choice === 'tracked' ? 122 : 125,
+      serviceName: 'World Post', shippingOption: choice === 'tracked' ? 'tracked' : 'untracked',
+      shippingOptions: [{ option: 'untracked', priceCents: 1810 }, { option: 'tracked', priceCents: 3000 }] };
+  };
+  const shipping = await checkoutRoute(makeRequest('/api/shipping/calculate',
+    { country_code: 'CA', postal_code: 'M5V 2T6', quantity: 1, shipping_option: 'tracked' }), env,
+  '/api/shipping/calculate', { quote });
+  assert.equal((await shipping.json()).shipping_price_cents, 3000);
+  const attempt = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent',
+    { ...body, country_code: 'CA', postal_code: 'M5V 2T6', shipping_option: 'tracked', quoted_total_price_cents: 8310 }), env,
+  '/api/checkout/create-payment-intent', { quote, payments: () => { throw new Error('Must not create payment'); } });
+  assert.equal(attempt.status, 409);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 0);
+  const accepted = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent',
+    { ...body, country_code: 'CA', postal_code: 'M5V 2T6', shipping_option: 'tracked', quoted_total_price_cents: 9500 }), env,
+  '/api/checkout/create-payment-intent', { quote, payments: () => ({ paymentIntents: { create: async () =>
+    ({ id: 'pi_tracked', client_secret: 'pi_tracked_secret' }) } }) });
+  assert.equal(accepted.status, 200);
+  assert.deepEqual(seen, ['tracked', 'tracked', 'tracked']);
+  const saved = sqlite.prepare('SELECT shipping_service_id,shipping_price_cents FROM orders').get();
+  assert.equal(saved.shipping_service_id, 122);
+  assert.equal(saved.shipping_price_cents, 3000);
+  sqlite.close();
+});
+
 test('feedback voucher halves one book only, keeps shipping, and cannot be reused after payment', async () => {
   const { sqlite, env } = fixture();
   const code = 'RM50-ABCD1234EFG';
@@ -132,7 +164,7 @@ test('feedback voucher halves one book only, keeps shipping, and cannot be reuse
   assert.deepEqual(await wrongEmail.json(), {
     book_price_cents: 6500, book_subtotal_cents: 6500, voucher_discount_cents: 0,
     shipping_price_cents: 1810, total_price_cents: 8310,
-    currency: 'usd', quantity: 1, shipping_upgraded: false, voucher_invalid: true,
+    currency: 'usd', quantity: 1, shipping_upgraded: false, shipping_options: [], voucher_invalid: true,
   });
   const badCode = await checkoutRoute(makeRequest('/api/shipping/calculate', { country_code: 'US', postal_code: '10001', quantity: 1,
     email: body.email, voucher_code: 'ACCIDENTAL' }), env, '/api/shipping/calculate', { quote: async () => totals });

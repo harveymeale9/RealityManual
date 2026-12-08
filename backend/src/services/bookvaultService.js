@@ -248,10 +248,10 @@ const PREFERRED_SERVICE_NAME = 'USPS Consolidator';
 // supplied data to give you the current prices". ServiceLevel "NotSpecified"
 // asks for every available service rather than letting BookVault pre-filter
 // to just one, so PREFERRED_SERVICE_NAME can be matched by name against the
-// full list; falls back to the lowest DelTotal if that service isn't offered
-// for this destination/weight (e.g. every non-US destination, or a large
-// enough order that USPS Consolidator's weight bracket is exceeded).
-async function getShippingQuote({ countryCode, postalCode, quantity = 1 }) {
+// full list. For non-US destinations the default is the cheapest service,
+// unless tracked costs at most £0.50 extra; shoppers can opt into the
+// cheapest tracked service. US deliveries require a tracked service.
+async function getShippingQuote({ countryCode, postalCode, quantity = 1, shippingOption = 'auto' }) {
   if (!config.bookvault.titleIsbn) {
     throw new Error('BOOKVAULT_TITLE_ISBN is not configured.');
   }
@@ -282,8 +282,22 @@ async function getShippingQuote({ countryCode, postalCode, quantity = 1 }) {
     throw new Error(`BookVault returned no shipping services for ${countryCode}/${postalCode}.`);
   }
 
-  const preferred = services.find((s) => s.ServName === PREFERRED_SERVICE_NAME);
-  const chosen = preferred || services.reduce((min, s) => (s.DelTotal < min.DelTotal ? s : min), services[0]);
+  const valid = services.filter((s) => Number.isFinite(Number(s.DelTotal)) && Number(s.DelTotal) >= 0);
+  if (!valid.length) throw new Error('BookVault returned no valid shipping prices.');
+  const cheapest = (items) => items.reduce((min, s) => Number(s.DelTotal) < Number(min.DelTotal) ? s : min, items[0]);
+  const tracked = valid.filter((s) => s.Tracked === true);
+  const untracked = valid.filter((s) => s.Tracked === false);
+  const cheapestTracked = tracked.length ? cheapest(tracked) : null;
+  const cheapestUntracked = untracked.length ? cheapest(untracked) : null;
+  const preferred = countryCode === 'US' ? valid.find((s) => s.ServName === PREFERRED_SERVICE_NAME && s.Tracked === true) : null;
+  if (countryCode === 'US' && !cheapestTracked) throw new Error('No tracked US delivery service is available.');
+  const normal = countryCode === 'US' ? (preferred || cheapestTracked) : cheapest(valid);
+  const defaultService = normal.Tracked === false && cheapestTracked &&
+    Number(cheapestTracked.DelTotal) - Number(normal.DelTotal) <= 0.50 ? cheapestTracked : normal;
+  const chosen = shippingOption === 'tracked' ? cheapestTracked
+    : shippingOption === 'untracked' && countryCode !== 'US' ? cheapestUntracked
+      : shippingOption === 'auto' ? defaultService : null;
+  if (!chosen) throw new Error('The selected shipping service is unavailable for this destination.');
 
   return {
     shippingPriceCents: Math.round(Number(chosen.DelTotal) * 100),
@@ -292,6 +306,9 @@ async function getShippingQuote({ countryCode, postalCode, quantity = 1 }) {
     serviceId: Number(chosen.ServID) || null,
     minDeliveryDays: Number(chosen.MinDeliveryDays) > 0 ? Number(chosen.MinDeliveryDays) : null,
     maxDeliveryDays: Number(chosen.MaxDeliveryDays) > 0 ? Number(chosen.MaxDeliveryDays) : null,
+    shippingOption: chosen.Tracked === true ? 'tracked' : 'untracked',
+    options: [cheapestUntracked && countryCode !== 'US' ? { option: 'untracked', gbpCents: Math.round(Number(cheapestUntracked.DelTotal) * 100) } : null,
+      cheapestTracked ? { option: 'tracked', gbpCents: Math.round(Number(cheapestTracked.DelTotal) * 100) } : null].filter(Boolean),
   };
 }
 

@@ -4,7 +4,7 @@ const PREFERRED_US_SERVICE = 'USPS Consolidator';
 const RATE_URL = 'https://api.frankfurter.dev/v2/rate/GBP/USD';
 const MAX_RATE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-async function bookvaultQuote(env, countryCode, postalCode, quantity, fetcher) {
+async function bookvaultQuote(env, countryCode, postalCode, quantity, shippingOption, fetcher) {
   if (!env.BOOKVAULT_API_KEY || !env.BOOKVAULT_TITLE_ISBN) {
     throw new Error('BookVault quote configuration is incomplete.');
   }
@@ -43,15 +43,33 @@ async function bookvaultQuote(env, countryCode, postalCode, quantity, fetcher) {
   const valid = data.Services.filter((service) =>
     Number.isFinite(Number(service.DelTotal)) && Number(service.DelTotal) >= 0);
   if (!valid.length) throw new Error('BookVault returned no valid shipping prices.');
-  const preferred = valid.find((service) => service.ServName === PREFERRED_US_SERVICE);
-  const chosen = preferred || valid.reduce((min, service) =>
-    Number(service.DelTotal) < Number(min.DelTotal) ? service : min, valid[0]);
+  const cheapest = (items) => items.reduce((min, service) =>
+    Number(service.DelTotal) < Number(min.DelTotal) ? service : min, items[0]);
+  const tracked = valid.filter((service) => service.Tracked === true);
+  const untracked = valid.filter((service) => service.Tracked === false);
+  const cheapestTracked = tracked.length ? cheapest(tracked) : null;
+  const cheapestUntracked = untracked.length ? cheapest(untracked) : null;
+  const preferred = countryCode === 'US' ? valid.find((service) => service.ServName === PREFERRED_US_SERVICE && service.Tracked === true) : null;
+  if (countryCode === 'US' && !cheapestTracked) throw new Error('No tracked US delivery service is available.');
+  const normal = countryCode === 'US' ? (preferred || cheapestTracked) : cheapest(valid);
+  // A near-free tracked upgrade is worth selecting by default. Otherwise
+  // preserve the inexpensive untracked default and let the buyer opt in.
+  const defaultService = normal.Tracked === false && cheapestTracked &&
+    Number(cheapestTracked.DelTotal) - Number(normal.DelTotal) <= 0.50
+    ? cheapestTracked : normal;
+  const chosen = shippingOption === 'tracked' ? cheapestTracked
+    : shippingOption === 'untracked' && countryCode !== 'US' ? cheapestUntracked
+      : shippingOption === 'auto' ? defaultService : null;
+  if (!chosen) throw new Error('The selected shipping service is unavailable for this destination.');
   return {
     shippingPriceGbpCents: Math.round(Number(chosen.DelTotal) * 100),
     serviceName: chosen.ServName || null,
     serviceId: Number(chosen.ServID) || null,
     minDeliveryDays: Number(chosen.MinDeliveryDays) > 0 ? Number(chosen.MinDeliveryDays) : null,
     maxDeliveryDays: Number(chosen.MaxDeliveryDays) > 0 ? Number(chosen.MaxDeliveryDays) : null,
+    shippingOption: chosen.Tracked === true ? 'tracked' : 'untracked',
+    options: [cheapestUntracked && countryCode !== 'US' ? { option: 'untracked', gbpCents: Math.round(Number(cheapestUntracked.DelTotal) * 100) } : null,
+      cheapestTracked ? { option: 'tracked', gbpCents: Math.round(Number(cheapestTracked.DelTotal) * 100) } : null].filter(Boolean),
   };
 }
 
@@ -68,17 +86,18 @@ export async function gbpUsdRate(fetcher, now) {
   return rate;
 }
 
-export async function calculateTotal(env, countryCode, postalCode, quantity = 1, fetcher = fetch, now = Date.now()) {
+export async function calculateTotal(env, countryCode, postalCode, quantity = 1, shippingOption = 'auto', fetcher = fetch, now = Date.now()) {
   if (!/^[A-Z]{2}$/.test(countryCode) || !postalCode || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
     throw new Error('Invalid shipping destination or quantity.');
   }
-  const quote = await bookvaultQuote(env, countryCode, postalCode, quantity, fetcher);
+  if (!['auto', 'tracked', 'untracked'].includes(shippingOption)) throw new Error('Invalid shipping option.');
+  const quote = await bookvaultQuote(env, countryCode, postalCode, quantity, shippingOption, fetcher);
   const rate = await gbpUsdRate(fetcher, now);
   const shippingPriceCents = Math.ceil(quote.shippingPriceGbpCents * rate);
   let shippingUpgraded = false;
   if (quantity > 1) {
     try {
-      const baseline = await bookvaultQuote(env, countryCode, postalCode, 1, fetcher);
+      const baseline = await bookvaultQuote(env, countryCode, postalCode, 1, shippingOption, fetcher);
       shippingUpgraded = Boolean(baseline.serviceName) && baseline.serviceName !== quote.serviceName;
     } catch {
       // Baseline is informational only; the authoritative quantity quote above succeeded.
@@ -96,5 +115,7 @@ export async function calculateTotal(env, countryCode, postalCode, quantity = 1,
     minDeliveryDays: quote.minDeliveryDays,
     maxDeliveryDays: quote.maxDeliveryDays,
     shippingUpgraded,
+    shippingOption: quote.shippingOption,
+    shippingOptions: quote.options.map((option) => ({ option: option.option, priceCents: Math.ceil(option.gbpCents * rate) })),
   };
 }

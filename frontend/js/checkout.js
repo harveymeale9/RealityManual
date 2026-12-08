@@ -16,6 +16,10 @@
   const qtyIncreaseButton = document.getElementById('qty-increase');
   const summaryBookPrice = document.getElementById('summary-book-price');
   const summaryShipping = document.getElementById('summary-shipping');
+  const shippingOptions = document.getElementById('shipping-options');
+  const shippingUntrackedRow = document.getElementById('shipping-untracked-row');
+  const shippingTrackedRow = document.getElementById('shipping-tracked-row');
+  const shippingTrackingNote = document.getElementById('shipping-tracking-note');
   const shippingOriginNote = document.getElementById('shipping-origin-note');
   const summaryTotal = document.getElementById('summary-total');
   const summaryHint = document.getElementById('summary-hint');
@@ -58,6 +62,7 @@
   let elements = null;
   let checkoutPaused = false;
   let lastShippingError = false;
+  let shippingOption = 'auto';
 
   const ctaSource = new URLSearchParams(window.location.search).get('cta_source') || '';
   const checkoutArrivalEvent = {
@@ -98,6 +103,7 @@
       lastQuote.countryCode === countrySelect.value &&
       lastQuote.postalCode === postalInput.value.trim() &&
       lastQuote.quantity === getQuantity() &&
+      lastQuote.shippingOption === shippingOption &&
       lastQuote.voucherCode === voucherInput.value.trim().toUpperCase() &&
       (!lastQuote.voucherCode || lastQuote.email === form.email.value.trim()) &&
       form.street1.value.trim() && form.city.value.trim()
@@ -180,7 +186,12 @@
     countrySelect.appendChild(priorityGroup);
     countrySelect.appendChild(otherGroup);
 
-    countrySelect.addEventListener('change', updateShipping);
+    countrySelect.addEventListener('change', () => { shippingOption = 'auto'; shippingOptions.hidden = true; updateShipping(); });
+    shippingOptions.addEventListener('change', (event) => {
+      if (!event.target.matches('input[name="shipping_option"]')) return;
+      shippingOption = event.target.value;
+      updateShipping();
+    });
 
     // Shipping is quoted live against BookVault for the exact country +
     // postcode + quantity (see backend/src/services/bookvaultService.js -
@@ -256,6 +267,8 @@
   function setQuantity(n) {
     const clamped = Math.min(QUANTITY_MAX, Math.max(QUANTITY_MIN, Math.round(n) || QUANTITY_MIN));
     quantityInput.value = clamped;
+    shippingOption = 'auto';
+    shippingOptions.hidden = true;
     lastQuote = null;
     updateMadeToOrderNote();
     voucherDiscountRow.hidden = true;
@@ -288,8 +301,10 @@
     const quantity = getQuantity();
     const email = form.email.value.trim();
     const voucherCode = voucherInput.value.trim().toUpperCase();
+    const selectedShippingOption = shippingOption;
     const inputsChanged = () => countryCode !== countrySelect.value ||
       postalCode !== postalInput.value.trim() || quantity !== getQuantity() ||
+      selectedShippingOption !== shippingOption ||
       (voucherCode && email !== form.email.value.trim()) ||
       voucherCode !== voucherInput.value.trim().toUpperCase();
     const retryChangedQuote = () => {
@@ -300,12 +315,14 @@
       postalDebounceTimer = setTimeout(updateShipping, 300);
     };
     if (!countryCode || !postalCode) {
+      shippingOptions.hidden = true;
       summaryShipping.textContent = 'Enter address';
       summaryTotal.textContent = '-';
       trackQuoteState('needs_postcode');
       return;
     }
     if (countryCode === 'DK' && /^39\d{2}$/.test(postalCode)) {
+      shippingOptions.hidden = true;
       summaryShipping.textContent = 'Select Greenland';
       summaryTotal.textContent = '-';
       showFormError('This postcode is in Greenland. Select Greenland as the delivery country.');
@@ -313,6 +330,7 @@
       return;
     }
     if (countryCode === 'NL' && !/^[1-9]\d{3} ?[A-Za-z]{2}$/.test(postalCode)) {
+      shippingOptions.hidden = true;
       summaryShipping.textContent = 'Check postcode';
       summaryTotal.textContent = '-';
       trackQuoteState('needs_postcode');
@@ -329,6 +347,7 @@
         headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(20000),
         body: JSON.stringify({ country_code: countryCode, postal_code: postalCode, quantity,
+          shipping_option: selectedShippingOption,
           email, voucher_code: voucherCode }),
       });
       quoteStatus = res.status;
@@ -339,7 +358,7 @@
       // landed would otherwise clobber it with stale numbers.
       if (requestId !== shippingRequestSeq) return;
       if (inputsChanged()) return retryChangedQuote();
-      applyQuote(data, { countryCode, postalCode, quantity, email, voucherCode });
+      applyQuote(data, { countryCode, postalCode, quantity, email, voucherCode, shippingOption: selectedShippingOption });
       trackQuoteState('applied');
       clearFormError();
     } catch (err) {
@@ -375,6 +394,19 @@
     voucherDiscountRow.hidden = !data.voucher_discount_cents;
     summaryVoucherDiscount.textContent = '−' + formatCents(data.voucher_discount_cents || 0);
     summaryShipping.textContent = formatCents(data.shipping_price_cents);
+    const options = Array.isArray(data.shipping_options) ? data.shipping_options : [];
+    const untracked = options.find((option) => option.option === 'untracked');
+    const tracked = options.find((option) => option.option === 'tracked');
+    shippingUntrackedRow.hidden = !untracked;
+    shippingTrackedRow.hidden = !tracked;
+    if (untracked) document.getElementById('shipping-untracked-price').textContent = formatCents(untracked.priceCents);
+    if (tracked) document.getElementById('shipping-tracked-price').textContent = formatCents(tracked.priceCents);
+    const selected = shippingOptions.querySelector(`input[value="${data.shipping_option}"]`);
+    if (selected) selected.checked = true;
+    shippingTrackingNote.textContent = data.shipping_option === 'untracked'
+      ? 'Untracked shipping has no tracking updates or delivery confirmation. Select tracked shipping above if you prefer to follow your parcel.'
+      : 'Tracked shipping lets you follow the parcel after dispatch.';
+    shippingOptions.hidden = !options.length;
     shippingOriginNote.hidden = data.shipping_price_cents <= SHIPPING_ORIGIN_NOTE_THRESHOLD_CENTS;
     summaryTotal.textContent = formatCents(data.total_price_cents);
     summaryHint.style.display = 'none';
@@ -392,6 +424,7 @@
     return lastQuote && lastQuote.countryCode === values.country_code &&
       lastQuote.postalCode === values.postal_code.trim() &&
       lastQuote.quantity === values.quantity &&
+      lastQuote.shippingOption === values.shipping_option &&
       (!values.voucher_code || lastQuote.email === values.email.trim()) &&
       lastQuote.voucherCode === values.voucher_code;
   }
@@ -538,6 +571,7 @@
       state: form.state.value,
       postal_code: form.postal_code.value,
       quantity: getQuantity(),
+      shipping_option: shippingOption,
       voucher_code: voucherInput.value.trim().toUpperCase(),
     };
 
@@ -592,12 +626,13 @@
         if (res.status === 409 && orderResponse.error === 'shipping_quote_changed') {
           if (values.country_code === countrySelect.value &&
               values.postal_code.trim() === postalInput.value.trim() &&
-              values.quantity === getQuantity()) {
+              values.quantity === getQuantity() && values.shipping_option === shippingOption) {
             applyQuote({ ...orderResponse, voucher_invalid: lastQuote.voucherInvalid }, {
               countryCode: values.country_code,
               postalCode: values.postal_code.trim(),
               quantity: values.quantity,
               email: values.email.trim(), voucherCode: values.voucher_code,
+              shippingOption: values.shipping_option,
             });
           } else {
             await updateShipping();

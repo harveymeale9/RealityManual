@@ -44,6 +44,8 @@ router.post('/create-payment-intent', async (req, res) => {
     });
   }
   const body = req.body || {};
+  const shippingOption = body.shipping_option == null ? 'auto' : body.shipping_option;
+  if (!['auto', 'tracked', 'untracked'].includes(shippingOption)) return res.status(400).json({ error: 'invalid_shipping_option', message: 'Please select a valid shipping option.' });
   const errors = validateCheckoutInput(body);
 
   if (Object.keys(errors).length > 0) {
@@ -63,7 +65,7 @@ router.post('/create-payment-intent', async (req, res) => {
 
   let totals;
   try {
-    totals = await shippingService.calculateTotal(countryCode, postalCode, quantity);
+    totals = await shippingService.calculateTotal(countryCode, postalCode, quantity, shippingOption);
   } catch (err) {
     errorLogService.logError({
       service: 'backend',
@@ -87,6 +89,8 @@ router.post('/create-payment-intent', async (req, res) => {
       currency: totals.currency,
       quantity: totals.quantity,
       shipping_upgraded: totals.shippingUpgraded,
+      shipping_option: totals.shippingOption,
+      shipping_options: totals.shippingOptions,
     });
   }
 

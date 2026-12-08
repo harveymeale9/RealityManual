@@ -12,6 +12,8 @@ router.post('/calculate', async (req, res) => {
   const countryCode = String(req.body?.country_code || '').trim().toUpperCase();
   const postalCode = String(req.body?.postal_code || '').trim();
   const quantity = normalizeQuantity(req.body?.quantity);
+  const shippingOption = req.body?.shipping_option == null ? 'auto' : req.body.shipping_option;
+  if (!['auto', 'tracked', 'untracked'].includes(shippingOption)) return res.status(400).json({ error: 'invalid_shipping_option', message: 'Please select a valid shipping option.' });
 
   if (!/^[A-Z]{2}$/.test(countryCode)) {
     return res.status(400).json({ error: 'invalid_country_code', message: 'Please select a valid country.' });
@@ -29,7 +31,7 @@ router.post('/calculate', async (req, res) => {
   }
 
   try {
-    const totals = await shippingService.calculateTotal(countryCode, postalCode, quantity);
+    const totals = await shippingService.calculateTotal(countryCode, postalCode, quantity, shippingOption);
     res.json({
       book_price_cents: totals.bookPriceCents,
       book_subtotal_cents: totals.bookSubtotalCents,
@@ -38,6 +40,8 @@ router.post('/calculate', async (req, res) => {
       currency: totals.currency,
       quantity: totals.quantity,
       shipping_upgraded: totals.shippingUpgraded,
+      shipping_option: totals.shippingOption,
+      shipping_options: totals.shippingOptions,
     });
   } catch (err) {
     errorLogService.logError({

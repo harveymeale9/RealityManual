@@ -11,7 +11,7 @@ const errorLogService = require('./errorLogService');
 // matters because BookVault's available services depend on parcel weight.
 // Never fall back to a flat rate or a stale FX rate: that was capable of
 // undercharging UK fulfillment while presenting a plausible checkout total.
-async function calculateTotal(countryCode, postalCode, quantity = 1) {
+async function calculateTotal(countryCode, postalCode, quantity = 1, shippingOption = 'auto') {
   const bookPriceCents = config.site.bookPriceCents;
   const bookSubtotalCents = bookPriceCents * quantity;
   const currency = config.site.currency;
@@ -29,12 +29,15 @@ async function calculateTotal(countryCode, postalCode, quantity = 1) {
   // weight threshold, since BookVault's weight brackets aren't documented
   // and can differ by country/carrier.
   let shippingUpgraded = false;
+  let selectedShippingOption = null;
+  let shippingOptions = [];
 
   try {
     const quote = await bookvaultService.getShippingQuote({
       countryCode,
       postalCode,
       quantity,
+      shippingOption,
     });
     if (quote.currency !== 'GBP') throw new Error('BookVault shipping quote was not in GBP.');
     shippingPriceCents = await exchangeRateService.gbpToUsdCents(quote.shippingPriceCents);
@@ -42,6 +45,10 @@ async function calculateTotal(countryCode, postalCode, quantity = 1) {
     serviceId = quote.serviceId;
     minDeliveryDays = quote.minDeliveryDays;
     maxDeliveryDays = quote.maxDeliveryDays;
+    selectedShippingOption = quote.shippingOption;
+    shippingOptions = await Promise.all(quote.options.map(async (option) => ({
+      option: option.option, priceCents: await exchangeRateService.gbpToUsdCents(option.gbpCents),
+    })));
 
     if (quantity > 1) {
       try {
@@ -49,6 +56,7 @@ async function calculateTotal(countryCode, postalCode, quantity = 1) {
           countryCode,
           postalCode,
           quantity: 1,
+          shippingOption,
         });
         shippingUpgraded = Boolean(baseline.serviceName) && baseline.serviceName !== serviceName;
       } catch {
@@ -82,6 +90,8 @@ async function calculateTotal(countryCode, postalCode, quantity = 1) {
     minDeliveryDays,
     maxDeliveryDays,
     shippingUpgraded,
+    shippingOption: selectedShippingOption,
+    shippingOptions,
   };
 }
 

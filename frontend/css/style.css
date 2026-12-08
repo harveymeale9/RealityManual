@@ -1659,6 +1659,14 @@ footer a:hover { color: var(--ink-soft); }
   line-height: 1.5;
 }
 
+.shipping-options { border: 0; padding: 0; margin: 0.25rem 0 0.8rem; min-width: 0; }
+.shipping-options[hidden], .shipping-options label[hidden] { display: none; }
+.shipping-options legend { color: var(--ink-soft); font-size: 0.85rem; margin-bottom: 0.35rem; }
+.shipping-options label { display: flex; align-items: center; gap: 0.55rem; padding: 0.35rem 0; cursor: pointer; }
+.shipping-options input { accent-color: var(--accent); }
+.shipping-options small { color: var(--ink-soft); margin-left: 0.3rem; }
+.shipping-options p { color: var(--ink-soft); font-size: 0.82rem; line-height: 1.45; margin: 0.35rem 0 0; }
+
 .made-to-order-note {
   margin: 1.25rem 0 1rem;
   padding: 0.85rem 1rem;

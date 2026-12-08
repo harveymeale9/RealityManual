@@ -63,6 +63,12 @@ export async function checkoutRoute(request, env, path, { quote = calculateTotal
   const body = await readBody(request);
   if (!body) return json({ error: 'invalid_json' }, 400);
 
+  const shippingOption = body.shipping_option == null ? 'auto' : body.shipping_option;
+  if (['/api/shipping/calculate', '/api/checkout/create-payment-intent'].includes(path) &&
+      !['auto', 'tracked', 'untracked'].includes(shippingOption)) {
+    return json({ error: 'invalid_shipping_option', message: 'Please select a valid shipping option.' }, 400);
+  }
+
   if (path === '/api/checkout/recovery-email') {
     const origin = request.headers.get('origin');
     const allowed = String(env.CORS_ORIGIN || '').split(',').map((item) => item.trim());
@@ -88,7 +94,7 @@ export async function checkoutRoute(request, env, path, { quote = calculateTotal
     if (!postcode) return json({ error: 'invalid_postal_code', message: country === 'DK' && /^39\d{2}$/.test(String(body.postal_code || '').trim()) ? 'This postcode is in Greenland. Select Greenland as the delivery country.' : country === 'CA' ? 'Enter a Canadian postal code in the format A1A 1A1.' : country === 'FR' ? 'Enter a French postal code with five digits.' : country === 'NL' ? 'Enter a Dutch postcode in the format 1234 AB.' : 'Please enter a postal/ZIP code.' }, 400);
     if (quantity === null) return json({ error: 'invalid_quantity', message: 'Quantity must be a whole number between 1 and 20.' }, 400);
     try {
-      const baseTotals = await quote(env, country, postcode, quantity);
+      const baseTotals = await quote(env, country, postcode, quantity, shippingOption);
       const voucherTotals = await applyVoucher(env.DB, baseTotals, body);
       // A bad optional voucher must not suppress the real shipping quote.
       // Payment still revalidates vouchers and rejects any unquoted code.
@@ -99,6 +105,7 @@ export async function checkoutRoute(request, env, path, { quote = calculateTotal
         voucher_discount_cents: totals.voucherDiscountCents,
         shipping_price_cents: totals.shippingPriceCents, total_price_cents: totals.totalPriceCents,
         currency: totals.currency, quantity: totals.quantity, shipping_upgraded: totals.shippingUpgraded,
+        shipping_option: totals.shippingOption, shipping_options: totals.shippingOptions || [],
         voucher_invalid: voucherInvalid,
       });
     } catch (error) {
@@ -120,7 +127,7 @@ export async function checkoutRoute(request, env, path, { quote = calculateTotal
   const quantity = normalizeQuantity(body.quantity);
   let totals;
   try {
-    totals = await applyVoucher(env.DB, await quote(env, country, postcode, quantity), body);
+    totals = await applyVoucher(env.DB, await quote(env, country, postcode, quantity, shippingOption), body);
     if (!totals) return json({ error: 'invalid_voucher', message: 'That voucher is invalid, already used, or belongs to a different email.' }, 400);
   } catch (error) {
     await logError(env.DB, { service: 'worker', type: 'shipping_calculation_failed', message: error.message });
@@ -133,6 +140,7 @@ export async function checkoutRoute(request, env, path, { quote = calculateTotal
       voucher_discount_cents: totals.voucherDiscountCents,
       total_price_cents: totals.totalPriceCents, currency: totals.currency, quantity: totals.quantity,
       shipping_upgraded: totals.shippingUpgraded,
+      shipping_option: totals.shippingOption, shipping_options: totals.shippingOptions || [],
     }, 409);
   }
 
