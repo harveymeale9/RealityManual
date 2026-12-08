@@ -105,6 +105,23 @@ test('near-free tracked upgrade defaults on; buyer can still choose untracked', 
   await assert.rejects(calculateTotal(env, 'FR', '75001', 1, 'invalid', fetcher, now), /Invalid shipping option/);
 });
 
+test('a more expensive untracked service is hidden on a fresh quote, but a prior explicit choice remains visible', async () => {
+  const { fetcher } = fixtureFetch({ services: () => [
+    { ServName: 'World Post', ServID: 122, DelTotal: 22.56, Tracked: true },
+    { ServName: 'World Post', ServID: 125, DelTotal: 26.12, Tracked: false },
+  ] });
+  const normal = await calculateTotal(env, 'TH', '10110', 1, 'auto', fetcher, now);
+  assert.equal(normal.serviceId, 122);
+  assert.equal(normal.shippingOption, 'tracked');
+  assert.deepEqual(normal.shippingOptions, [{ option: 'tracked', priceCents: 2820 }]);
+  const priorChoice = await calculateTotal(env, 'TH', '10110', 1, 'untracked', fetcher, now);
+  assert.equal(priorChoice.serviceId, 125);
+  assert.deepEqual(priorChoice.shippingOptions, [
+    { option: 'untracked', priceCents: 3265 },
+    { option: 'tracked', priceCents: 2820 },
+  ]);
+});
+
 test('US never silently falls back to an untracked service', async () => {
   const { fetcher } = fixtureFetch({ services: () => [
     { ServName: 'USPS Consolidator', ServID: 128, DelTotal: 13.64, Tracked: false },

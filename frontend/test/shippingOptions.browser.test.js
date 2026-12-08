@@ -36,14 +36,15 @@ test('checkout explains untracked shipping, re-quotes tracked choice, and defaul
       const body = JSON.parse(route.request().postData());
       seen.push(body);
       const french = body.country_code === 'FR';
-      const selected = body.shipping_option === 'auto' ? (french ? 'tracked' : 'untracked') : body.shipping_option;
-      const untracked = french ? 1319 : 2262;
-      const tracked = french ? 1355 : 4962;
+      const thai = body.country_code === 'TH';
+      const selected = body.shipping_option === 'auto' ? (french || thai ? 'tracked' : 'untracked') : body.shipping_option;
+      const untracked = thai ? 3394 : french ? 1319 : 2262;
+      const tracked = thai ? 2932 : french ? 1355 : 4962;
       const price = selected === 'tracked' ? tracked : untracked;
       return route.fulfill({ json: { book_subtotal_cents: 6500, voucher_discount_cents: 0,
         shipping_price_cents: price, total_price_cents: 6500 + price,
         shipping_option: selected, shipping_options: [
-          { option: 'untracked', priceCents: untracked }, { option: 'tracked', priceCents: tracked }],
+          ...(thai ? [] : [{ option: 'untracked', priceCents: untracked }]), { option: 'tracked', priceCents: tracked }],
         quantity: 1, shipping_upgraded: false, voucher_invalid: false } });
     }
     return route.fulfill({ status: 204 });
@@ -67,4 +68,10 @@ test('checkout explains untracked shipping, re-quotes tracked choice, and defaul
   await page.locator('#summary-shipping').getByText('$13.55').waitFor();
   assert.equal(await page.locator('#shipping-options input:checked').inputValue(), 'tracked');
   assert.equal(seen.at(-1).shipping_option, 'auto');
+  await page.selectOption('#country_code', 'TH');
+  await page.fill('#postal_code', '10110');
+  await page.locator('#summary-shipping').getByText('$29.32').waitFor();
+  assert.equal(await page.locator('#shipping-options input:checked').inputValue(), 'tracked');
+  assert.equal(await page.locator('#shipping-untracked-row').isVisible(), false);
+  assert.equal(await page.locator('#shipping-tracked-row').isVisible(), true);
 });

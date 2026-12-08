@@ -289,6 +289,10 @@ async function getShippingQuote({ countryCode, postalCode, quantity = 1, shippin
   const untracked = valid.filter((s) => s.Tracked === false);
   const cheapestTracked = tracked.length ? cheapest(tracked) : null;
   const cheapestUntracked = untracked.length ? cheapest(untracked) : null;
+  // Keep an already selected untracked service visible if a later quote
+  // changes, but do not offer it afresh when tracked costs no more.
+  const offerUntracked = cheapestUntracked && countryCode !== 'US' &&
+    (!cheapestTracked || Number(cheapestUntracked.DelTotal) < Number(cheapestTracked.DelTotal) || shippingOption === 'untracked');
   const preferred = countryCode === 'US' ? valid.find((s) => s.ServName === PREFERRED_SERVICE_NAME && s.Tracked === true) : null;
   if (countryCode === 'US' && !cheapestTracked) throw new Error('No tracked US delivery service is available.');
   const normal = countryCode === 'US' ? (preferred || cheapestTracked) : cheapest(valid);
@@ -307,7 +311,7 @@ async function getShippingQuote({ countryCode, postalCode, quantity = 1, shippin
     minDeliveryDays: Number(chosen.MinDeliveryDays) > 0 ? Number(chosen.MinDeliveryDays) : null,
     maxDeliveryDays: Number(chosen.MaxDeliveryDays) > 0 ? Number(chosen.MaxDeliveryDays) : null,
     shippingOption: chosen.Tracked === true ? 'tracked' : 'untracked',
-    options: [cheapestUntracked && countryCode !== 'US' ? { option: 'untracked', gbpCents: Math.round(Number(cheapestUntracked.DelTotal) * 100) } : null,
+    options: [offerUntracked ? { option: 'untracked', gbpCents: Math.round(Number(cheapestUntracked.DelTotal) * 100) } : null,
       cheapestTracked ? { option: 'tracked', gbpCents: Math.round(Number(cheapestTracked.DelTotal) * 100) } : null].filter(Boolean),
   };
 }

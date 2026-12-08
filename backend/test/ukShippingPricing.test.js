@@ -72,6 +72,21 @@ test('a quote for a different partner fails instead of charging a fallback', asy
   }
 });
 
+test('a dearer untracked Thai service is not offered on a fresh quote', async () => {
+  const originalFetch = global.fetch;
+  global.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ PartnerID: 1, Services: [
+    { ServID: 122, ServName: 'World Post', DelTotal: 22.56, Tracked: true },
+    { ServID: 125, ServName: 'World Post', DelTotal: 26.12, Tracked: false },
+  ] }) });
+  try {
+    const quote = await bookvault.getShippingQuote({ countryCode: 'TH', postalCode: '10110', quantity: 1 });
+    assert.equal(quote.serviceId, 122);
+    assert.deepEqual(quote.options, [{ option: 'tracked', gbpCents: 2256 }]);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test('a changed displayed total cannot create an order or PaymentIntent', async () => {
   const originalCalculate = shipping.calculateTotal;
   const originalCreateOrder = orderService.createOrder;
