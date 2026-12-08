@@ -874,13 +874,27 @@
     var total = Math.max(0, Number(totalOrders) || 0);
     if (!total) return '<div class="sales-empty">No paid orders yet.</div>';
     var colors = ['#58e896', '#72b9ff', '#f7c76f', '#c09af8', '#f18e93', '#7bd8d2', '#718879'];
-    var top = countries.slice().sort(function (a, b) {
-      return Number(b.orders) - Number(a.orders) || Number(b.revenue_cents) - Number(a.revenue_cents);
-    }).slice(0, 6).map(function (row) {
-      return { name: row.country || 'Unknown', orders: Math.max(0, Number(row.orders) || 0) };
+    // EU membership, not geography or customs territory: GB and Greenland stay outside.
+    var euCodes = 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'.split(' ');
+    var euOrders = 0;
+    var gbOrders = 0;
+    var nonEu = [];
+    countries.forEach(function (row) {
+      var code = String(row.country || '').toUpperCase();
+      var orders = Math.max(0, Number(row.orders) || 0);
+      if (euCodes.indexOf(code) !== -1) euOrders += orders;
+      else if (code === 'GB') gbOrders += orders;
+      else nonEu.push({ name: code || 'Unknown', orders: orders, revenue_cents: Number(row.revenue_cents) || 0 });
     });
+    var top = [];
+    if (euOrders) top.push({ name: 'EU', orders: euOrders });
+    if (gbOrders) top.push({ name: 'GB', orders: gbOrders });
+    var leaders = nonEu.sort(function (a, b) {
+      return Number(b.orders) - Number(a.orders) || Number(b.revenue_cents) - Number(a.revenue_cents);
+    }).slice(0, 4);
+    top = top.concat(leaders);
     var shown = top.reduce(function (sum, row) { return sum + row.orders; }, 0);
-    if (total > shown) top.push({ name: 'Other', orders: total - shown });
+    if (total > shown) top.push({ name: 'Other non-EU countries', orders: total - shown });
     var angle = 0;
     var stops = top.map(function (row, index) {
       var start = angle;
@@ -896,7 +910,8 @@
       '<div class="sales-country-pie" role="img" aria-label="Paid orders by delivery country: ' + escapeHtml(summary) +
       '" style="background:conic-gradient(' + stops.join(',') + ')"></div>' +
       '<p>' + total + ' paid order' + (total === 1 ? '' : 's') + ' · all time</p></div>' +
-      '<ul class="sales-country-legend" aria-label="Country shares of paid orders">' + legend + '</ul></div>';
+      '<ul class="sales-country-legend" aria-label="Country shares of paid orders">' + legend + '</ul></div>' +
+      '<p class="analytics-definition">EU combines its 27 member countries. GB is separate. Other non-EU countries are the remaining destinations listed below.</p>';
   }
 
   function renderSalesAnalytics() {
@@ -1019,7 +1034,7 @@
         emailHealthHtml(emailHealth, mailboxStatus) +
         '<section class="sales-block sales-country-block"><div class="sales-block-head"><div><span>Markets</span><h3>Sales by country</h3></div><small>Paid orders · excludes refunds and test orders</small></div>' +
           salesCountryPieHtml(data.countries, data.periods.all_time.paid_orders) +
-          '<div class="sales-country-list"><div class="sales-country-list-head">Top markets by revenue</div>' + countries + '</div></section>' +
+          '<div class="sales-country-list"><div class="sales-country-list-head">All markets by revenue</div>' + countries + '</div></section>' +
         '<section class="sales-block sales-orders"><div class="sales-block-head"><div><span>Operations</span><h3>Recent orders</h3></div><small>Newest 25 · use Refresh for the latest orders</small></div><div class="sales-order-list">' + recentOrders + '</div></section>' +
         '<section class="sales-block sales-refunds" id="salesRefunds"><div class="sales-block-head"><div><span>Money returned</span><h3>Refunds &amp; reasons</h3></div><small>' + data.periods.all_time.refunded_orders + ' all time · newest 100 shown</small></div><div class="sales-refund-list">' + refunds + '</div></section>' +
         (excludedOrders ? '<details class="sales-excluded-block"><summary>' + data.excluded_orders.length + ' test order' + (data.excluded_orders.length === 1 ? '' : 's') + ' excluded from sales reporting</summary><p>These remain in Stripe and the storefront database. Restore one here if it was marked by mistake.</p>' + excludedOrders + '</details>' : '') +

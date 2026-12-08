@@ -2753,7 +2753,7 @@ body.role-reviewer .positive-comments { display: none; }
 .sales-country-legend { display: grid; grid-template-columns: repeat(2,minmax(160px,1fr)); gap: 8px 24px; width: 100%; margin: 0; padding: 0; list-style: none; }
 .sales-country-legend li { display: grid; grid-template-columns: 12px minmax(0,1fr) auto 46px; align-items: center; gap: 8px; min-width: 0; color: var(--ink); font: .75rem var(--font-body); }
 .sales-country-legend i { width: 10px; height: 10px; border-radius: 2px; }
-.sales-country-legend span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sales-country-legend span { overflow-wrap: anywhere; }
 .sales-country-legend strong,.sales-country-legend small { font: 700 .7rem var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
 .sales-country-legend small { color: var(--ink-soft); }
 .sales-country-list-head { padding: 11px 15px 8px; color: var(--ink-faint); font: 700 .62rem var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }

@@ -484,6 +484,13 @@ test('sales dashboard returns live periods, a filled daily series and privacy-sa
   });
   assert.equal(reporting.getSalesDashboard(db, '2026-11-13T12:00:00.000Z', ['paid-1'])
     .longform_conversion.paid_orders, 0);
+  for (let i = 0; i < 13; i++) {
+    order.run('country-' + i,'BOOKVAULT_ACCEPTED','succeeded',1,7100,'usd','X' + i,'Standard','BV-' + i,null,null,null,
+      '2026-10-01T10:00:00.000Z','2026-10-01T10:00:00.000Z','Private Person','private@example.com','Secret street',null);
+  }
+  const allCountries = reporting.getSalesDashboard(db, '2026-11-13T12:00:00.000Z');
+  assert.equal(allCountries.countries.length, 15, 'pie needs every paid destination, not the former top-12 cap');
+  assert.equal(allCountries.countries.reduce((sum, row) => sum + row.orders, 0), allCountries.periods.all_time.paid_orders);
   db.close();
 });
 

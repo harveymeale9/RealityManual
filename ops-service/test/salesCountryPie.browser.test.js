@@ -27,20 +27,23 @@ test('country sales pie shows complete paid-order shares and stays readable on m
       });
     };
     const pie = new Function('escapeHtml', renderer + '\nreturn salesCountryPieHtml;')(escapeHtml);
-    const countries = Array.from({ length: 8 }, function (_, index) {
-      return { country: index === 0 ? '<unsafe>' : 'C' + index, orders: 8 - index, revenue_cents: (8 - index) * 1000 };
+    const codes = ['DE', 'FR', 'GB', '<unsafe>', 'US', 'CA', 'AU', 'NZ'];
+    const countries = codes.map(function (code, index) {
+      return { country: code, orders: 8 - index, revenue_cents: (8 - index) * 1000 };
     });
     document.querySelector('.sales-country-block').innerHTML = pie(countries, 36);
   }, source.slice(start, end));
   assert.equal(await page.locator('.sales-country-pie').count(), 1);
   assert.match(await page.locator('.sales-country-pie').getAttribute('style'), /conic-gradient/);
   assert.equal(await page.locator('.sales-country-legend li').count(), 7);
-  assert.equal(await page.locator('.sales-country-legend li').last().innerText(), 'Other\n3\n8.3%');
+  assert.equal(await page.locator('.sales-country-legend li').first().innerText(), 'EU\n15\n41.7%');
+  assert.equal(await page.locator('.sales-country-legend li').nth(1).innerText(), 'GB\n6\n16.7%');
+  assert.equal(await page.locator('.sales-country-legend li').last().innerText(), 'Other non-EU countries\n1\n2.8%');
   assert.equal(await page.locator('.sales-country-legend li strong').evaluateAll(function (nodes) {
     return nodes.reduce(function (sum, node) { return sum + Number(node.textContent); }, 0);
   }), 36);
   assert.equal(await page.locator('.sales-country-block unsafe').count(), 0);
-  assert.match(await page.locator('.sales-country-pie').getAttribute('aria-label'), /<unsafe>: 8/);
+  assert.match(await page.locator('.sales-country-pie').getAttribute('aria-label'), /<UNSAFE>: 5/);
   assert.equal(await page.locator('.sales-country-viz').evaluate(function (node) { return getComputedStyle(node).flexDirection; }), 'column');
   assert.equal(await page.evaluate(function () { return document.documentElement.scrollWidth <= innerWidth; }), true);
 });

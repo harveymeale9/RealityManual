@@ -418,7 +418,7 @@ function getSalesDashboard(db, nowValue, excludedIds, unseenOrderIds) {
     SELECT country, COUNT(*) AS orders, COALESCE(SUM(quantity),0) AS units,
       COALESCE(SUM(total_price_cents),0) AS revenue_cents
     FROM orders WHERE ${PAID_ORDER_SQL}${excluded.sql}
-    GROUP BY country ORDER BY revenue_cents DESC,orders DESC LIMIT 12
+    GROUP BY country ORDER BY revenue_cents DESC,orders DESC
   `).all(...excluded.ids).map(function (row) {
     return { country: row.country || '—', orders: Number(row.orders) || 0, units: Number(row.units) || 0, revenue_cents: Number(row.revenue_cents) || 0 };
   });
