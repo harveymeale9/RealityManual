@@ -8,19 +8,35 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   f157f49..23e3934  main       -> origin/main
+   23e3934..46798bf  main       -> origin/main
 + git merge --ff-only origin/main
-Updating f157f49..23e3934
+Updating 23e3934..46798bf
 Fast-forward
- CLAUDE.md                                        |  18 +++
- ops-service/.ci/last-run.log                     | 165 +++--------------------
- ops-service/public/app.js                        |   7 +-
- ops-service/public/index.html                    |   2 +-
- ops-service/test/orderIssueBadge.browser.test.js |  10 ++
- ops-service/test/pieceDraftRecovery.test.js      |  17 ++-
- 6 files changed, 65 insertions(+), 154 deletions(-)
+ CLAUDE.md                                        | 60 ++++++++++++++++++++++++
+ CUSTOMER_EMAIL_ETIQUETTE.md                      |  1 +
+ backend/src/lib/validation.js                    |  4 ++
+ backend/src/routes/shipping.js                   |  4 +-
+ backend/src/services/bookvaultService.js         |  3 +-
+ backend/test/greekPostcodeValidation.test.js     | 22 +++++++++
+ backend/test/greenlandPostcodeValidation.test.js | 14 ++++++
+ frontend/checkout.html                           |  4 +-
+ frontend/js/checkout.js                          | 15 ++++--
+ frontend/js/countries.js                         | 31 +++++++++---
+ ops-service/.ci/last-run.log                     | 24 +++++-----
+ ops-service/public/app.js                        | 33 ++++++++++++-
+ ops-service/public/index.html                    |  4 +-
+ ops-service/public/style.css                     | 12 +++++
+ ops-service/test/salesCountryPie.browser.test.js | 46 ++++++++++++++++++
+ storefront-worker/src/checkout.js                |  2 +-
+ storefront-worker/src/validation.js              | 17 +++++++
+ storefront-worker/test/bookvault.test.js         | 16 +++++++
+ storefront-worker/test/checkout.test.js          | 32 +++++++++++++
+ 19 files changed, 314 insertions(+), 30 deletions(-)
+ create mode 100644 backend/test/greekPostcodeValidation.test.js
+ create mode 100644 backend/test/greenlandPostcodeValidation.test.js
+ create mode 100644 ops-service/test/salesCountryPie.browser.test.js
 ++ git rev-parse HEAD
-+ NEW_HEAD=23e3934bc109b6e5fb849830833592ef05adfe8e
++ NEW_HEAD=46798bf6bb1ade27b006d339e5b45de8935d307d
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -33,12 +49,12 @@ Already up to date.
 + NEEDS_REBUILD=1
 + '[' -n b729f91f010bdcfb6c67ab8d5e49453ea715cf05 ']'
 + git cat-file -e 'b729f91f010bdcfb6c67ab8d5e49453ea715cf05^{commit}'
-++ git diff --name-only b729f91f010bdcfb6c67ab8d5e49453ea715cf05 23e3934bc109b6e5fb849830833592ef05adfe8e -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
+++ git diff --name-only b729f91f010bdcfb6c67ab8d5e49453ea715cf05 46798bf6bb1ade27b006d339e5b45de8935d307d -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
 + '[' -z '' ']'
 + NEEDS_REBUILD=0
 + '[' 0 = 1 ']'
 + '[' 0 = 0 ']'
-+ echo 'no backend changes between b729f91f010bdcfb6c67ab8d5e49453ea715cf05 and 23e3934bc109b6e5fb849830833592ef05adfe8e — already live via git pull, skipping rebuild/restart'
-no backend changes between b729f91f010bdcfb6c67ab8d5e49453ea715cf05 and 23e3934bc109b6e5fb849830833592ef05adfe8e — already live via git pull, skipping rebuild/restart
++ echo 'no backend changes between b729f91f010bdcfb6c67ab8d5e49453ea715cf05 and 46798bf6bb1ade27b006d339e5b45de8935d307d — already live via git pull, skipping rebuild/restart'
+no backend changes between b729f91f010bdcfb6c67ab8d5e49453ea715cf05 and 46798bf6bb1ade27b006d339e5b45de8935d307d — already live via git pull, skipping rebuild/restart
 + exit 0
 ssh exit code: 0
