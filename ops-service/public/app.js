@@ -870,6 +870,35 @@
     render();
   }
 
+  function salesCountryPieHtml(countries, totalOrders) {
+    var total = Math.max(0, Number(totalOrders) || 0);
+    if (!total) return '<div class="sales-empty">No paid orders yet.</div>';
+    var colors = ['#58e896', '#72b9ff', '#f7c76f', '#c09af8', '#f18e93', '#7bd8d2', '#718879'];
+    var top = countries.slice().sort(function (a, b) {
+      return Number(b.orders) - Number(a.orders) || Number(b.revenue_cents) - Number(a.revenue_cents);
+    }).slice(0, 6).map(function (row) {
+      return { name: row.country || 'Unknown', orders: Math.max(0, Number(row.orders) || 0) };
+    });
+    var shown = top.reduce(function (sum, row) { return sum + row.orders; }, 0);
+    if (total > shown) top.push({ name: 'Other', orders: total - shown });
+    var angle = 0;
+    var stops = top.map(function (row, index) {
+      var start = angle;
+      angle += row.orders / total * 360;
+      return colors[index] + ' ' + start.toFixed(3) + 'deg ' + angle.toFixed(3) + 'deg';
+    });
+    var summary = top.map(function (row) { return row.name + ': ' + row.orders; }).join(', ');
+    var legend = top.map(function (row, index) {
+      return '<li><i style="background:' + colors[index] + '"></i><span>' + escapeHtml(row.name) + '</span>' +
+        '<strong>' + row.orders + '</strong><small>' + (row.orders / total * 100).toFixed(1) + '%</small></li>';
+    }).join('');
+    return '<div class="sales-country-viz"><div class="sales-country-pie-wrap">' +
+      '<div class="sales-country-pie" role="img" aria-label="Paid orders by delivery country: ' + escapeHtml(summary) +
+      '" style="background:conic-gradient(' + stops.join(',') + ')"></div>' +
+      '<p>' + total + ' paid order' + (total === 1 ? '' : 's') + ' · all time</p></div>' +
+      '<ul class="sales-country-legend" aria-label="Country shares of paid orders">' + legend + '</ul></div>';
+  }
+
   function renderSalesAnalytics() {
     var request = ++salesAnalyticsRequest;
     salesTimingRequest++;
@@ -988,7 +1017,9 @@
         '<section class="sales-metric-grid">' + periodCards + '</section>' +
         '<section class="sales-block sales-profit-estimate" aria-label="Estimated profit by YouTube long-form video"></section>' +
         emailHealthHtml(emailHealth, mailboxStatus) +
-        '<section class="sales-block sales-country-block"><div class="sales-block-head"><div><span>Markets</span><h3>Revenue by country</h3></div></div><div class="sales-country-list">' + countries + '</div></section>' +
+        '<section class="sales-block sales-country-block"><div class="sales-block-head"><div><span>Markets</span><h3>Sales by country</h3></div><small>Paid orders · excludes refunds and test orders</small></div>' +
+          salesCountryPieHtml(data.countries, data.periods.all_time.paid_orders) +
+          '<div class="sales-country-list"><div class="sales-country-list-head">Top markets by revenue</div>' + countries + '</div></section>' +
         '<section class="sales-block sales-orders"><div class="sales-block-head"><div><span>Operations</span><h3>Recent orders</h3></div><small>Newest 25 · use Refresh for the latest orders</small></div><div class="sales-order-list">' + recentOrders + '</div></section>' +
         '<section class="sales-block sales-refunds" id="salesRefunds"><div class="sales-block-head"><div><span>Money returned</span><h3>Refunds &amp; reasons</h3></div><small>' + data.periods.all_time.refunded_orders + ' all time · newest 100 shown</small></div><div class="sales-refund-list">' + refunds + '</div></section>' +
         (excludedOrders ? '<details class="sales-excluded-block"><summary>' + data.excluded_orders.length + ' test order' + (data.excluded_orders.length === 1 ? '' : 's') + ' excluded from sales reporting</summary><p>These remain in Stripe and the storefront database. Restore one here if it was marked by mistake.</p>' + excludedOrders + '</details>' : '') +

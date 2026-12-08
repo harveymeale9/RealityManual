@@ -2746,6 +2746,18 @@ body.role-reviewer .positive-comments { display: none; }
 .sales-timing-period-summary small { margin-top: 3px; color: var(--ink-faint); }
 @media(max-width:700px){.sales-timing-period-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 12px 13px}.sales-timing-period-summary>div{padding:9px 10px}.sales-timing-period-summary span{font-size:.59rem}.sales-timing-period-summary strong{font-size:1.1rem}}
 .sales-country-block { margin-bottom: 14px; }
+.sales-country-viz { display: flex; align-items: center; gap: clamp(22px,5vw,70px); padding: 19px 22px 21px; border-bottom: 1px solid var(--border-soft); }
+.sales-country-pie-wrap { flex: 0 0 auto; text-align: center; }
+.sales-country-pie { width: clamp(160px,20vw,230px); aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(255,255,255,.14); box-shadow: 0 8px 26px #0005; }
+.sales-country-pie-wrap p { margin: 10px 0 0; color: var(--ink-soft); font: .69rem var(--font-mono); }
+.sales-country-legend { display: grid; grid-template-columns: repeat(2,minmax(160px,1fr)); gap: 8px 24px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.sales-country-legend li { display: grid; grid-template-columns: 12px minmax(0,1fr) auto 46px; align-items: center; gap: 8px; min-width: 0; color: var(--ink); font: .75rem var(--font-body); }
+.sales-country-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.sales-country-legend span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sales-country-legend strong,.sales-country-legend small { font: 700 .7rem var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+.sales-country-legend small { color: var(--ink-soft); }
+.sales-country-list-head { padding: 11px 15px 8px; color: var(--ink-faint); font: 700 .62rem var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
+@media(max-width:700px){.sales-country-viz{flex-direction:column;align-items:stretch;gap:17px;padding:18px 15px}.sales-country-pie-wrap{align-self:center}.sales-country-pie{width:180px}.sales-country-legend{grid-template-columns:1fr}}
 .website-health { margin: 18px 0; padding: 20px; border: 1px solid var(--border); border-radius: 10px; background: rgba(8,18,12,.94); }
 .website-health-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .website-health h3 { margin: 5px 0 0; font: 600 1.6rem var(--font-display); }
