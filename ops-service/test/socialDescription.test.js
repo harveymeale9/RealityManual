@@ -68,6 +68,7 @@ test('social prose is transcript-grounded, short, and safe for both Meta caption
   assert.throws(() => descriptions.normalizeResult({ description: 'word '.repeat(51) }), /validation/);
   assert.throws(() => descriptions.normalizeResult({ description: 'Explore this idea at https://example.test and learn about desire and suffering in this video.' }), /validation/);
   assert.throws(() => descriptions.normalizeResult({ description: 'Harvey explains how wanting and fear shape a person’s experience of suffering and raises a question about the role of desire.' }), /validation/);
+  assert.throws(() => descriptions.normalizeResult({ description: 'This video asks why drugs and pornography are so tempting, then considers what people might actually be looking for.' }), /validation/);
   assert.throws(() => descriptions.descriptionPrompt({ transcript: 'too short' }), /transcript/i);
 });
 
@@ -81,6 +82,12 @@ test('social prose retries rather than accepting the creator name', async functi
   });
   assert.equal(calls, 2);
   assert.doesNotMatch(text, /Harvey/i);
+});
+
+test('social prose fails closed after repeated sensitive wording', async function () {
+  await assert.rejects(descriptions.generate(piece, async function () {
+    return { description: 'This video asks why drugs and pornography become tempting substitutes, and what people may actually be seeking instead.' };
+  }), /validation/);
 });
 
 test('a frozen queued caption carries real prose before deployment and refreshes from its base later', function () {

@@ -37,6 +37,7 @@ test('AI instructions use the edited transcript and constrain spoiler and invent
   assert.match(prompt, /Do not use em dashes or en dashes/);
   assert.match(prompt, /do not pad a simple premise/);
   assert.match(prompt, /specific question or hook/);
+  assert.match(prompt, /Do not repeat profanity, slurs/);
   assert.throws(() => descriptions.descriptionPrompt({ transcript: 'too short' }), /transcript/i);
 });
 
@@ -60,6 +61,7 @@ test('generation validates concise prose in up to three short paragraphs', async
   assert.throws(() => descriptions.normalizeResult({ paragraphs: ['Use [DESCRIPTION] now. '.repeat(7)] }), /validation/);
   assert.throws(() => descriptions.normalizeResult({ paragraphs: ['Use [DESC] now. '.repeat(7)] }), /validation/);
   assert.throws(() => descriptions.normalizeResult({ paragraphs: ['Harvey explains why manifestation cannot be reduced to simply wanting an outcome, and considers the practical conditions that help an intention become real.'] }), /validation/);
+  assert.throws(() => descriptions.normalizeResult({ paragraphs: ['This video examines why drugs and pornography can become distractions, and how people think about their needs and habits in everyday life.'] }), /validation/);
   const plain = descriptions.normalizeResult({ paragraphs: [
     'What happens when intention meets reality? This video explores the promise of manifestation—without giving away the final argument—and considers the years 2020–2025.'
   ] });
@@ -79,6 +81,18 @@ test('YouTube prose retries rather than accepting the creator name', async funct
   });
   assert.equal(calls, 2);
   assert.doesNotMatch(text, /Harvey/i);
+});
+
+test('YouTube prose retries sensitive source wording before caching', async function () {
+  let calls = 0;
+  const text = await descriptions.generate(piece, async function () {
+    calls++;
+    return { paragraphs: [calls === 1
+      ? 'Why do drugs and pornography appear in the discussion? This video considers how people try to meet needs and why quick substitutes can become appealing.'
+      : 'What do people look for when a fundamental need goes unmet? This video explores the appeal of quick substitutes and the deeper needs they may leave unresolved.'] };
+  });
+  assert.equal(calls, 2);
+  assert.doesNotMatch(text, /drugs|pornography/i);
 });
 
 test('shortcode expansion replaces every occurrence and fails closed without prose', function () {

@@ -12,6 +12,12 @@ const express = require('express');
 const Database = require('better-sqlite3');
 const editor = require('../src/videoEditorService');
 const { maskCaption } = require('../public/lib/captionMask');
+
+test('viewer-facing captions obscure sensitive terms without changing ordinary words', function () {
+  assert.equal(maskCaption('drugs, pornography, cigarettes and alcohol'), 'd***s, p*********y, c********s and a*****l');
+  assert.equal(maskCaption('raped and retarded'), 'r***d and r***rded');
+  assert.equal(maskCaption('drugstore and class'), 'drugstore and class');
+});
 const r2Storage = require('../src/r2Storage');
 
 test('Editor review preview redirects to direct R2 playback and falls back safely', async function (t) {
@@ -722,7 +728,7 @@ test('Editor UI batches transcript cuts behind one explicit preview rebuild', fu
   assert.match(source, /editor-manual-cut-handle/);
   assert.match(source, /Adjusted automatic timeline cut/);
   assert.match(source, /Cut edge moved/);
-  assert.match(page, /lib\/captionMask\.js\?v=20261015-mask-swears/);
+  assert.match(page, /lib\/captionMask\.js\?v=20261209-sensitive-copy/);
   assert.match(page, /editor\.js\?v=20261201-r2-intake/);
   assert.match(source, /Transcription needs attention/);
   assert.match(source, /id="editorDeleteFailed">Delete recording/);
