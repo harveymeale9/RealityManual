@@ -229,6 +229,7 @@ window.RMStore = (function () {
   // Harvey picks manually), shown as small chips on a video card.
   var TAGS = [
     { id: 'thumbnail_selected', label: 'Thumbnail selected' },
+    { id: 'thumbnail_caption_cleanup_requested', label: 'Caption cleanup requested' },
     { id: 'titles_selected', label: 'Titles selected' },
     { id: 'music_added', label: 'Music added' }
   ];

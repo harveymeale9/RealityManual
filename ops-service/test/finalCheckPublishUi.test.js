@@ -34,6 +34,21 @@ test('Final Check waits for the 720p copy rather than preloading the 4K publish 
   assert.match(source, /-final-review/);
 });
 
+test('Production thumbnail cleanup checkbox persists a request without changing video captions', function () {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const store = fs.readFileSync(path.join(__dirname, '..', 'public', 'lib', 'store.js'), 'utf8');
+  const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.match(source, /Remove yellow captions from this thumbnail/);
+  assert.match(source, /Flags this frame for cleanup\. The video itself is unchanged\./);
+  assert.match(source, /captionCleanupCheckbox\.checked = !!p\.thumbnailCaptionRemovalRequested/);
+  assert.match(source, /p\.thumbnailCaptionRemovalRequested = captionCleanupCheckbox\.checked/);
+  assert.match(source, /Store\.put\('pieces', p\)/);
+  assert.match(source, /thumbnail_caption_cleanup_requested/);
+  assert.match(store, /id:\s*'thumbnail_caption_cleanup_requested',\s*label:\s*'Caption cleanup requested'/);
+  assert.match(page, /app\.js\?v=20261209-thumbnail-caption-cleanup/);
+  assert.match(page, /style\.css\?v=20261209-thumbnail-caption-cleanup/);
+});
+
 test('Production, Final Check and the edit form ask for one publishing title', function () {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');

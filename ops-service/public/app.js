@@ -2950,6 +2950,8 @@
     var tags = {};
     (p.tags || []).forEach(function (t) { tags[t] = true; });
     if (p.thumbnailDataUrl) tags.thumbnail_selected = true; else delete tags.thumbnail_selected;
+    if (p.thumbnailDataUrl && p.thumbnailCaptionRemovalRequested) tags.thumbnail_caption_cleanup_requested = true;
+    else delete tags.thumbnail_caption_cleanup_requested;
     if ((p.ytTitles || []).length) tags.titles_selected = true; else delete tags.titles_selected;
     if (p.audioTrackId) tags.music_added = true; else delete tags.music_added;
     p.tags = Object.keys(tags);
@@ -5923,11 +5925,54 @@
     var captureBtn = document.createElement('button');
     captureBtn.type = 'button';
     captureBtn.className = 'btn-secondary btn-tiny upload-row-capture';
+    var captionCleanup = document.createElement('div');
+    captionCleanup.className = 'upload-row-caption-cleanup';
+    captionCleanup.hidden = !p.thumbnailDataUrl;
+    var captionCleanupLabel = document.createElement('label');
+    var captionCleanupCheckbox = document.createElement('input');
+    captionCleanupCheckbox.type = 'checkbox';
+    captionCleanupCheckbox.checked = !!p.thumbnailCaptionRemovalRequested;
+    captionCleanupCheckbox.disabled = !canEditRow || !p.thumbnailDataUrl;
+    captionCleanupCheckbox.setAttribute('aria-label', 'Remove yellow captions from the selected thumbnail');
+    captionCleanupLabel.appendChild(captionCleanupCheckbox);
+    captionCleanupLabel.appendChild(document.createTextNode('Remove yellow captions from this thumbnail'));
+    var captionCleanupHint = document.createElement('span');
+    captionCleanupHint.className = 'upload-row-caption-cleanup-hint';
+    captionCleanupHint.textContent = 'Flags this frame for cleanup. The video itself is unchanged.';
+    captionCleanup.appendChild(captionCleanupLabel);
+    captionCleanup.appendChild(captionCleanupHint);
+    captionCleanupCheckbox.addEventListener('change', function () {
+      if (!p.thumbnailDataUrl || !canEditRow) {
+        captionCleanupCheckbox.checked = !!p.thumbnailCaptionRemovalRequested;
+        return;
+      }
+      var previous = !!p.thumbnailCaptionRemovalRequested;
+      p.thumbnailCaptionRemovalRequested = captionCleanupCheckbox.checked;
+      p.updatedAt = nowIso();
+      syncTags(p);
+      captionCleanupCheckbox.disabled = true;
+      captionCleanupHint.textContent = 'Saving request…';
+      Store.put('pieces', p).then(function (saved) {
+        if (!saved) throw new Error('Could not save request');
+        captionCleanupCheckbox.disabled = !canEditRow;
+        captionCleanupHint.textContent = 'Flags this frame for cleanup. The video itself is unchanged.';
+        refreshHead();
+      }).catch(function () {
+        p.thumbnailCaptionRemovalRequested = previous;
+        syncTags(p);
+        captionCleanupCheckbox.checked = previous;
+        captionCleanupCheckbox.disabled = !canEditRow;
+        captionCleanupHint.textContent = 'Could not save. Please try again.';
+        refreshHead();
+      });
+    });
     captureBtn.addEventListener('click', function () {
       captureBtn.disabled = true;
       captureBtn.textContent = 'Capturing source frame…';
       captureCurrentFrame().then(function () {
         frameMatchesThumbnail = true;
+        captionCleanup.hidden = false;
+        captionCleanupCheckbox.disabled = !canEditRow;
         setCaptureButtonState(true);
       }).catch(function () {
         frameMatchesThumbnail = false;
@@ -5951,6 +5996,7 @@
     frameSection.appendChild(videoPreviewControls);
     frameSection.appendChild(scrubWrap);
     frameSection.appendChild(captureBtn);
+    frameSection.appendChild(captionCleanup);
     // Disabled while a spinner covers the frame area until the video
     // actually has a frame to give — found live (2026-09-20, headless-browser test
     // against a throttled connection) that with several rows in the list

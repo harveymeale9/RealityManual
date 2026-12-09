@@ -2188,6 +2188,11 @@ body.role-reviewer .positive-comments { display: none; }
 .upload-row-preview-time { min-width: 82px; color: var(--ink-muted); font-size: .68rem; font-variant-numeric: tabular-nums; text-align: right; }
 .upload-row-capture.is-selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .upload-row-frame input[type="range"] { width: 100%; accent-color: var(--accent); }
+.upload-row-caption-cleanup { display: grid; gap: 4px; margin-top: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: rgba(3, 12, 8, .42); }
+.upload-row-caption-cleanup[hidden] { display: none; }
+.upload-row-caption-cleanup label { display: flex; align-items: center; gap: 7px; color: var(--ink); font-size: .74rem; cursor: pointer; }
+.upload-row-caption-cleanup input { margin: 0; accent-color: var(--green); }
+.upload-row-caption-cleanup-hint { padding-left: 21px; color: var(--ink-faint); font-size: .66rem; line-height: 1.35; }
 .upload-row-audio-picker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px; align-items: stretch; }
 .upload-row-audio-picker select { min-width: 0; width: 100%; }
 .upload-row-audio-preview { white-space: nowrap; }
