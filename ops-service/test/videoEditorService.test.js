@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const express = require('express');
 const Database = require('better-sqlite3');
 const editor = require('../src/videoEditorService');
@@ -17,6 +17,73 @@ test('viewer-facing captions obscure sensitive terms without changing ordinary w
   assert.equal(maskCaption('drugs, pornography, cigarettes and alcohol'), 'd***s, p*********y, c********s and a*****l');
   assert.equal(maskCaption('raped and retarded'), 'r***d and r***rded');
   assert.equal(maskCaption('drugstore and class'), 'drugstore and class');
+});
+
+test('archived HTTP render inputs opt into transport reconnection without changing local renders', function () {
+  assert.deepEqual(editor.httpInputRecoveryOptions('https://media.example/original.mp4'), [
+    '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_on_network_error', '1', '-reconnect_delay_max', '15'
+  ]);
+  assert.deepEqual(editor.httpInputRecoveryOptions('/data/editor/source'), []);
+});
+
+test('FFmpeg resumes an archived HTTP media input after a prematurely closed response', { timeout: 15000 }, async function (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-editor-http-reconnect-'));
+  const fixture = path.join(dir, 'source.mp4');
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i',
+    'color=c=blue:s=160x90:r=25:d=3', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3',
+    '-shortest', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+    '-movflags', '+faststart', fixture]);
+  const bytes = fs.readFileSync(fixture);
+  let firstResponse = true;
+  const ranges = [];
+  const server = http.createServer(function (req, res) {
+    const range = req.headers.range || '';
+    ranges.push(range);
+    const match = /bytes=(\d+)-/.exec(range);
+    const start = match ? Number(match[1]) : 0;
+    if (firstResponse) {
+      firstResponse = false;
+      const partialEnd = Math.min(bytes.length - 1, start + Math.floor((bytes.length - start) * 0.6));
+      res.writeHead(start ? 206 : 200, {
+        'Content-Type': 'video/mp4', 'Content-Length': bytes.length - start, 'Accept-Ranges': 'bytes',
+        ...(start ? { 'Content-Range': 'bytes ' + start + '-' + (bytes.length - 1) + '/' + bytes.length } : {})
+      });
+      res.write(bytes.subarray(start, partialEnd + 1));
+      res.destroy();
+      return;
+    }
+    res.writeHead(start ? 206 : 200, {
+      'Content-Type': 'video/mp4', 'Content-Length': bytes.length - start, 'Accept-Ranges': 'bytes',
+      ...(start ? { 'Content-Range': 'bytes ' + start + '-' + (bytes.length - 1) + '/' + bytes.length } : {})
+    });
+    res.end(bytes.subarray(start));
+  });
+  await new Promise(function (resolve) { server.listen(0, '127.0.0.1', resolve); });
+  t.after(function () {
+    server.closeAllConnections();
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const inputUrl = 'http://127.0.0.1:' + server.address().port + '/source.mp4';
+  const child = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error',
+    ...editor.httpInputRecoveryOptions(inputUrl), '-i', inputUrl, '-map', '0:v:0', '-c', 'copy',
+    '-progress', 'pipe:1', '-nostats', '-f', 'null', '-'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: Object.assign({}, process.env, { http_proxy: '', https_proxy: '', HTTP_PROXY: '', HTTPS_PROXY: '', NO_PROXY: '*', no_proxy: '*' })
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', function (chunk) { stdout += chunk; });
+  child.stderr.on('data', function (chunk) { stderr += chunk; });
+  const code = await new Promise(function (resolve, reject) {
+    child.once('error', reject);
+    child.once('close', resolve);
+  });
+  assert.equal(code, 0, stderr);
+  assert.ok(ranges.length >= 2, 'FFmpeg should make a second ranged request after the interrupted response');
+  assert.match(stdout, /out_time=00:00:02\./, 'the recovered stream should reach the end of the three-second fixture');
 });
 const r2Storage = require('../src/r2Storage');
 

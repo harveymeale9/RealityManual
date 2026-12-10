@@ -327,6 +327,16 @@ function runWithProgress(command, args, label, onProgress) {
   });
 }
 
+function httpInputRecoveryOptions(input) {
+  if (!/^https?:\/\//i.test(String(input || ''))) return [];
+  // Archived originals can be several GiB. A cleanly interrupted HTTP body
+  // may otherwise look like normal EOF to FFmpeg and leave a truncated render.
+  // Resume seekable or streamed inputs after transport failures; the existing
+  // duration verification still fails closed if the full source is not read.
+  return ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_on_network_error', '1',
+    '-reconnect_delay_max', '15'];
+}
+
 // A transcript-heavy edit can produce a filter graph larger than the OS's
 // per-argument spawn limit. FFmpeg accepts the same graph from a file, so keep
 // the command small without altering any cut or filter semantics.
@@ -2716,6 +2726,7 @@ function setup(options) {
       let lastReportedProgress = -1;
       const ffmpegInputs = ['-hide_banner', '-loglevel', 'error', '-y', '-filter_complex_threads', String(EDITOR_FFMPEG_THREADS), '-autorotate', '1'];
       if (sourceSeekSeconds > 0) ffmpegInputs.push('-ss', sourceSeekSeconds.toFixed(3));
+      ffmpegInputs.push.apply(ffmpegInputs, httpInputRecoveryOptions(renderSourcePath));
       ffmpegInputs.push('-i', renderSourcePath);
       readyClips.forEach(function (clip) { ffmpegInputs.push('-i', insertedClipPath(id, clip.id)); });
       if (audioCrossfadeSeconds) ffmpegInputs.push('-i', crossfadedAudioPath);
@@ -4431,6 +4442,7 @@ module.exports = {
   hashFile,
   parseMaxVolume,
   renderDurationTolerance,
+  httpInputRecoveryOptions,
   cleanStaleTempFiles,
   cleanOrphanedEditorTempFiles,
   gapDecisions,
