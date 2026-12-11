@@ -122,6 +122,34 @@ const FINAL_VIDEO_SUFFIX = '-final';
 const FINAL_REVIEW_SUFFIX = '-final-review';
 const finalReviewPreview = finalReviewPreviewService.setup({ onSettled: recordFinalReviewResult });
 function finalReviewPath(id) { return path.join(UPLOADS_DIR, 'videos', id + FINAL_REVIEW_SUFFIX); }
+const finalReviewR2Jobs = new Map();
+const finalReviewR2Cache = new Map();
+async function signedFinalReviewUrl(id, filePath, version, expectedBytes) {
+  if (!r2Storage.configured) return '';
+  const cached = finalReviewR2Cache.get(id);
+  if (cached && cached.version === version && cached.expiresAt > Date.now() + 60_000) return cached.url;
+  if (finalReviewR2Jobs.has(id)) return finalReviewR2Jobs.get(id);
+  const job = (async function () {
+    const key = r2Storage.finalReviewKey(id, version);
+    let remote = null;
+    try { remote = await r2Storage.headKey(key); }
+    catch (error) {
+      const statusCode = error && error.$metadata && Number(error.$metadata.httpStatusCode);
+      const code = String(error && (error.name || error.Code) || '');
+      if (statusCode !== 404 && code !== 'NotFound' && code !== 'NoSuchKey') throw error;
+    }
+    if (!remote || remote.sizeBytes !== expectedBytes ||
+        remote.metadata && remote.metadata.reviewversion && remote.metadata.reviewversion !== version) {
+      remote = await r2Storage.uploadFinalReview(id, version, filePath);
+    }
+    if (remote.sizeBytes !== expectedBytes) throw new Error('Final review storage size did not match the local copy.');
+    const url = await r2Storage.signedGetUrl(key, 6 * 60 * 60);
+    finalReviewR2Cache.set(id, { version: version, url: url, expiresAt: Date.now() + 6 * 60 * 60 * 1000 });
+    return url;
+  })().finally(function () { finalReviewR2Jobs.delete(id); });
+  finalReviewR2Jobs.set(id, job);
+  return job;
+}
 function finalReviewPicturePath(piece) {
   return piece && piece.editorProjectId === piece.id ? path.join(DATA_DIR, 'editor', piece.id, 'render.mp4') : '';
 }
@@ -2591,7 +2619,9 @@ app.get('/api/files/:storeName/:id', async function (req, res) {
   }
   const row = stmts.getOne.get(storeName, id);
   const meta = row ? JSON.parse(row.data) : {};
-  rangeResponse.sendFile(req, res, filePath, meta.mimeType || 'application/octet-stream');
+  const mimeType = storeName === 'videos' && id.endsWith(FINAL_REVIEW_SUFFIX)
+    ? 'video/mp4' : (meta.mimeType || 'application/octet-stream');
+  rangeResponse.sendFile(req, res, filePath, mimeType);
 });
 
 // --- Uploader tool: transcribe a freshly-uploaded video, match it to the
@@ -3299,15 +3329,50 @@ app.get('/api/videos/:id/final-review-status', requireAuthOrReviewer, function (
       !finalReviewPreview.fresh(source, finalReviewPath(id))) return res.status(403).json({ error: 'forbidden' });
   if (!fs.existsSync(source) && piece.storageStatus === 'ready' && piece.localMediaReleasedAt) {
     try {
-      const review = fs.statSync(finalReviewPath(id));
-      if (review.size > 1024) return res.json({ status: 'ready', version: Math.round(review.mtimeMs) + '-' + review.size });
+      const reviewPath = finalReviewPath(id);
+      const review = fs.statSync(reviewPath);
+      if (review.size > 1024) {
+        const version = Math.round(review.mtimeMs) + '-' + review.size;
+        return res.json({ status: 'ready', version: version });
+      }
     } catch (error) { /* Keep the missing status visible if the local review was lost. */ }
   }
-  const result = finalReviewPreview.start(id, source, finalReviewPath(id), finalReviewPicturePath(piece));
+  const reviewPath = finalReviewPath(id);
+  const result = finalReviewPreview.start(id, source, reviewPath, finalReviewPicturePath(piece));
   recordFinalReviewResult(id, result);
   res.json(Object.assign({}, result, {
     height: finalReviewPreviewService.reviewHeightForDuration(finalReviewPreviewService.sourceDuration(source))
   }));
+});
+
+// Resolve the review stream only after the owner deliberately presses Play.
+// The same-origin response redirects once to a signed R2 object, so the
+// browser's synchronous play() gesture is preserved while media byte ranges
+// bypass the slow Express/nginx response path.
+app.get('/api/videos/:id/final-review-stream', requireAuthOrReviewer, async function (req, res) {
+  const id = req.params.id;
+  const piece = isValidId(id) && getPieceRecord(id);
+  if (!piece) return res.status(404).json({ error: 'not_found' });
+  const source = path.join(UPLOADS_DIR, 'videos', id + FINAL_VIDEO_SUFFIX);
+  const reviewPath = finalReviewPath(id);
+  if (req.sessionRole === 'youtube-reviewer' && !pieceOwnedByReviewer(id) &&
+      !finalReviewPreview.fresh(source, reviewPath)) return res.status(403).json({ error: 'forbidden' });
+  try {
+    const review = fs.statSync(reviewPath);
+    const usable = fs.existsSync(source)
+      ? finalReviewPreview.fresh(source, reviewPath)
+      : piece.storageStatus === 'ready' && !!piece.localMediaReleasedAt && review.size > 1024;
+    if (!usable) return res.status(409).json({ error: 'review_not_ready' });
+    const version = Math.round(review.mtimeMs) + '-' + review.size;
+    let playbackUrl = '';
+    try { playbackUrl = await signedFinalReviewUrl(id, reviewPath, version, review.size); }
+    catch (error) { console.warn('Could not prepare direct Final Check playback for ' + id + ':', error.message); }
+    const fallback = '/api/files/videos/' + encodeURIComponent(id + FINAL_REVIEW_SUFFIX) + '?v=' + encodeURIComponent(version);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.redirect(302, playbackUrl || fallback);
+  } catch (error) {
+    return res.status(404).json({ error: 'review_not_found' });
+  }
 });
 app.post('/api/videos/:id/final-review-retry', requireAuthOrReviewer, function (req, res) {
   const id = req.params.id;

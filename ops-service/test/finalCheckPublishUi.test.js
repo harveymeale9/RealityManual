@@ -28,12 +28,19 @@ test('Final Check exposes one publishing-queue action and no visibility selector
 
 test('Final Check waits for a deliberate Play click before fetching the 720p review', function () {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const card = source.slice(source.indexOf('function finalCheckCardHtml('), source.indexOf('// Platforms that have a real backend publish integration.'));
   assert.doesNotMatch(card, /src="\/api\/files\/videos\/.*-final/);
   assert.match(card, /preload="none"/);
   assert.doesNotMatch(card, /preload="auto"/);
   assert.match(source, /final-review-status/);
-  assert.match(source, /v\.dataset\.reviewSrc = reviewSrc/);
+  assert.match(source, /final-review-stream/);
+  assert.match(source, /v\.dataset\.reviewVersion = result\.version/);
+  assert.match(server, /app\.get\('\/api\/videos\/:id\/final-review-stream'/);
+  assert.match(server, /signedFinalReviewUrl\(id, reviewPath, version, review\.size\)/);
+  assert.match(server, /id\.endsWith\(FINAL_REVIEW_SUFFIX\)[\s\S]{0,120}\? 'video\/mp4'/);
+  assert.match(source, /v\.dataset\.reviewSrc = '\/api\/videos\//);
+  assert.match(source, /reviewSrc = v\.dataset\.reviewSrc/);
   assert.match(source, /if \(v\.getAttribute\('src'\) !== reviewSrc \|\| v\.error\)/);
   assert.match(source, /Loading preview…/);
   assert.match(source, /Buffering preview…/);

@@ -68,6 +68,27 @@ test('Editor review-copy keys are scoped and content-versioned', function () {
   assert.throws(function () { storage.editorPreviewKey('editor-1', 'source', 'bad'); }, /Invalid Editor preview identity/);
 });
 
+test('Final Check review objects use a separate validated, versioned R2 namespace', async function (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-r2-final-review-'));
+  t.after(function () { fs.rmSync(dir, { recursive: true, force: true }); });
+  const source = path.join(dir, 'review.mp4');
+  fs.writeFileSync(source, Buffer.alloc(3072, 5));
+  let uploadInput;
+  const storage = storageModule.setup({
+    endpoint: 'https://account.r2.cloudflarestorage.com', bucket: 'bucket', accessKeyId: 'key', secretAccessKey: 'secret',
+    commandTypes: commandTypes,
+    client: { send: async function () { return { ContentLength: 3072, ETag: 'review-etag', ContentType: 'video/mp4' }; } },
+    uploadFactory: function (input) { uploadInput = input; return { done: async function () { for await (const _chunk of input.params.Body) {} } }; }
+  });
+  const remote = await storage.uploadFinalReview('piece-1', '1796957719270-3072', source);
+  assert.equal(storage.finalReviewKey('piece-1', '1796957719270-3072'), 'review-previews/piece-1/1796957719270-3072.mp4');
+  assert.equal(remote.key, 'review-previews/piece-1/1796957719270-3072.mp4');
+  assert.equal(uploadInput.params.ContentType, 'video/mp4');
+  assert.deepEqual(uploadInput.params.Metadata, { pieceid: 'piece-1', reviewversion: '1796957719270-3072' });
+  assert.throws(function () { storage.finalReviewKey('../piece', '1796957719270-3072'); }, /Invalid final review identity/);
+  assert.throws(function () { storage.finalReviewKey('piece-1', '../../x'); }, /Invalid final review identity/);
+});
+
 test('R2 JSON backups can be uploaded, read, listed and verified', async function () {
   const calls = [];
   const payload = { format: 'test', cards: [{ id: 'one' }] };

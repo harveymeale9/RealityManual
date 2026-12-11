@@ -78,6 +78,15 @@ function setup(options) {
     return 'editor-previews/' + id + '/' + kind + '-v3-' + digest + '.mp4';
   }
 
+  function finalReviewKey(pieceId, version) {
+    const id = clean(pieceId, 128);
+    const revision = clean(version, 80);
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || !/^\d+-\d+$/.test(revision)) {
+      throw new Error('Invalid final review identity.');
+    }
+    return 'review-previews/' + id + '/' + revision + '.mp4';
+  }
+
   async function headKey(key) {
     requireConfigured();
     const result = await client.send(new commandTypes.HeadObjectCommand({ Bucket: bucket, Key: key }));
@@ -85,7 +94,8 @@ function setup(options) {
       key: key,
       sizeBytes: Number(result.ContentLength) || 0,
       etag: clean(result.ETag, 300).replace(/^"|"$/g, ''),
-      contentType: clean(result.ContentType, 100) || 'video/mp4'
+      contentType: clean(result.ContentType, 100) || 'video/mp4',
+      metadata: result.Metadata && typeof result.Metadata === 'object' ? result.Metadata : {}
     };
   }
 
@@ -125,6 +135,12 @@ function setup(options) {
   async function uploadEditorPreview(projectId, kind, digest, filePath) {
     return uploadPath(editorPreviewKey(projectId, kind, digest), filePath, 'video/mp4', {
       editorprojectid: clean(projectId, 128), previewkind: kind
+    });
+  }
+
+  async function uploadFinalReview(pieceId, version, filePath) {
+    return uploadPath(finalReviewKey(pieceId, version), filePath, 'video/mp4', {
+      pieceid: clean(pieceId, 128), reviewversion: clean(version, 80)
     });
   }
 
@@ -324,10 +340,12 @@ function setup(options) {
     objectKey: objectKey,
     editorSourceKey: editorSourceKey,
     editorPreviewKey: editorPreviewKey,
+    finalReviewKey: finalReviewKey,
     headKey: headKey,
     uploadFile: uploadFile,
     uploadEditorSource: uploadEditorSource,
     uploadEditorPreview: uploadEditorPreview,
+    uploadFinalReview: uploadFinalReview,
     deleteEditorPreviews: deleteEditorPreviews,
     beginEditorSource: beginEditorSource,
     uploadEditorSourcePart: uploadEditorSourcePart,

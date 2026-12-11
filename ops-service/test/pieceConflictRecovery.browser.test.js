@@ -83,7 +83,14 @@ test('a genuine same-field conflict can explicitly reapply the visible draft wit
   await page.locator('#pieceModal[aria-hidden="false"]').waitFor();
   await page.getByRole('button', { name: 'Restore protected text onto latest card' }).waitFor({ state: 'visible' });
   await page.getByRole('button', { name: 'Restore protected text onto latest card' }).click();
-  await page.waitForFunction(() => document.querySelector('#saveFlag')?.textContent === 'Saved');
+  await new Promise(function (resolve, reject) {
+    const deadline = Date.now() + 5000;
+    (function waitForProtectedWrite() {
+      if (piece.title === 'Recovered title') return resolve();
+      if (Date.now() >= deadline) return reject(new Error('Protected draft was not saved before the deadline.'));
+      setTimeout(waitForProtectedWrite, 20);
+    })();
+  });
   assert.equal(piece.title, 'Recovered title');
   assert.equal(piece.notesHtml, '<p>Recovered protected notes</p>');
   assert.equal(piece.stage, 'uploaded');

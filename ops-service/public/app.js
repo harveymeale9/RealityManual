@@ -5045,8 +5045,8 @@
           if (!document.body.contains(wrap)) return;
           reviewQualityLabel = result.height === 480 ? '480p' : '720p';
           if (result.status === 'ready') {
-            reviewSrc = '/api/files/videos/' + encodeURIComponent(reviewId) + '-final-review?v=' + encodeURIComponent(result.version || 'ready');
-            v.dataset.reviewSrc = reviewSrc;
+            v.dataset.reviewSrc = '/api/videos/' + encodeURIComponent(reviewId) + '/final-review-stream?v=' + encodeURIComponent(result.version || 'ready');
+            v.dataset.reviewVersion = result.version || 'ready';
             if (playButton) playButton.disabled = false;
             if (reviewStatus) reviewStatus.textContent = reviewQualityLabel + ' review ready · click to play';
             if (reviewRetry) reviewRetry.hidden = true;
@@ -5086,10 +5086,11 @@
         }
       }
       function playReview() {
-        if (!reviewSrc) {
+        if (!v.dataset.reviewSrc) {
           if (reviewStatus) reviewStatus.textContent = 'Review copy is still preparing…';
           return;
         }
+        reviewSrc = v.dataset.reviewSrc;
         if (v.getAttribute('src') !== reviewSrc || v.error) {
           v.src = reviewSrc;
           v.load();
