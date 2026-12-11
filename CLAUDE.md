@@ -25452,7 +25452,7 @@ for `/api/store/pieces` and 0.01–0.05s for `/api/voice/messages`) but very
 slow end-to-end delivery: pieces responses ranged from 8s to 134s, while the
 multi-megabyte JSON contained roughly 2.9 MB of embedded thumbnail data,
 680 KB of notes and 348 KB of transcript text. Chat was transferring up to
-60 full message records (about 170 KB) every 2.5 seconds. Small analytics
+60 full message records (about 589 KB at final verification) every 2.5 seconds. Small analytics
 responses stayed under 0.1s, consistent with Harvey's observation.
 
 The Content Pipeline now requests a card view without inline thumbnail
@@ -25466,5 +25466,19 @@ local full-message cache. This removes repeated history and thumbnail
 transfers without deleting or modifying any card content. Regression tests
 cover safe summary writes, image validation, incremental chat merging, and
 real-browser card visibility plus separate thumbnail loading. Full
-ops-service suite passed 457/457. Deployment and live verification are
-pending; do not claim the fix is live until the actual service and browser
+ops-service suite passed 457/457. Backend commit `77e84e1` deployed
+successfully. The first live-browser check caught a rendering regression in
+that frontend build: `finalCheckCardHtml` used a thumbnail variable scoped
+only in `cardHtml`, raising `ReferenceError: thumbSrc is not defined` and
+aborting the entire board render when a Final Check card was present. The
+variable was fixed and the browser regression now includes both card types.
+Because the CDN/browser still served the previous script at the same URL, a
+versioned app.js URL was bumped again. The static correction is deployed as
+commit `55d5332`. A fresh authenticated Chromium session verified 253 visible
+board cards plus one Final Check card, correct 256 total records, HTTP 200 for
+a separately loaded thumbnail, and zero page errors. The raw cards response
+is 1,365,610 bytes rather than 4,267,810 bytes (68% smaller) and contains no
+inline thumbnails. The initial 60-message chat history is 589,352 bytes;
+the equivalent incremental poll returned 26 bytes. `/api/health` returned
+200, the running backend image remains `77e84e1`, and no media data or card
+records were changed by these checks.
