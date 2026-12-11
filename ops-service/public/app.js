@@ -4558,7 +4558,11 @@
     return '' +
       '<div class="final-check-card" data-id="' + id + '">' +
         '<div class="fc-video-wrap' + (piece.videoIsVertical ? ' is-vertical' : '') + '">' +
-          '<video class="fc-video" data-id="' + id + '" playsinline preload="auto"' +
+          // Final Check cards can contain long 480p files. `auto` caused the
+          // browser to download the whole review while the owner was still
+          // loading the board, competing with Project Manager/API traffic on
+          // slow connections. Fetch faststart metadata until Play is pressed.
+          '<video class="fc-video" data-id="' + id + '" playsinline preload="metadata"' +
             (piece.thumbnailDataUrl ? ' poster="' + piece.thumbnailDataUrl + '"' : '') +
             '></video>' +
           '<div class="fc-video-overlay">' +

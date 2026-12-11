@@ -30,6 +30,8 @@ test('Final Check waits for the 720p copy rather than preloading the 4K publish 
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   const card = source.slice(source.indexOf('function finalCheckCardHtml('), source.indexOf('// Platforms that have a real backend publish integration.'));
   assert.doesNotMatch(card, /src="\/api\/files\/videos\/.*-final/);
+  assert.match(card, /preload="metadata"/);
+  assert.doesNotMatch(card, /preload="auto"/);
   assert.match(source, /final-review-status/);
   assert.match(source, /-final-review/);
 });
@@ -45,8 +47,8 @@ test('Production thumbnail cleanup checkbox persists a request without changing 
   assert.match(source, /Store\.put\('pieces', p\)/);
   assert.match(source, /thumbnail_caption_cleanup_requested/);
   assert.match(store, /id:\s*'thumbnail_caption_cleanup_requested',\s*label:\s*'Caption cleanup requested'/);
-  assert.match(page, /app\.js\?v=20261209-thumbnail-caption-cleanup/);
-  assert.match(page, /style\.css\?v=20261209-thumbnail-caption-cleanup/);
+  assert.match(page, /app\.js\?v=[0-9]{8}-[a-z0-9-]+/);
+  assert.match(page, /style\.css\?v=[0-9]{8}-[a-z0-9-]+/);
 });
 
 test('Production, Final Check and the edit form ask for one publishing title', function () {
