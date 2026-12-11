@@ -15,13 +15,20 @@ test('Content Pipeline renders summary cards and loads their thumbnails separate
     createdAt: new Date().toISOString(), _recordVersion: 'synthetic-v1', _summaryRecord: true,
     thumbnailUrl: '/api/store/pieces/synthetic-light-card/thumbnail?v=synthetic-v1'
   };
+  const finalCheckPiece = {
+    id: 'synthetic-final-check-card', title: 'Synthetic review card', stage: 'final_check', contentType: 'longform',
+    createdAt: new Date().toISOString(), _recordVersion: 'synthetic-v1', _summaryRecord: true,
+    hasVideo: true, finalBuildStatus: 'done', finalReviewStatus: 'ready', platforms: [], ytTitles: [],
+    thumbnailUrl: '/api/store/pieces/synthetic-final-check-card/thumbnail?v=synthetic-v1'
+  };
+  const pieces = [piece, finalCheckPiece];
   const requests = [];
   const server = http.createServer(function (req, res) {
     const url = new URL(req.url, 'http://localhost');
     requests.push(url.pathname + url.search);
     if (url.pathname === '/api/me') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true,"role":"admin"}');
     if (url.pathname === '/api/store/pieces' && url.searchParams.get('view') === 'cards') {
-      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([piece]));
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(pieces));
     }
     if (url.pathname === '/api/store/pieces/synthetic-light-card/thumbnail') {
       return res.writeHead(200, { 'Content-Type': 'image/png', ETag: '"synthetic-v1"' }).end(png);
@@ -53,7 +60,7 @@ test('Content Pipeline renders summary cards and loads their thumbnails separate
   await image.waitFor({ state: 'attached' });
   await image.scrollIntoViewIfNeeded();
   try {
-    await page.waitForFunction(function () {
+  await page.waitForFunction(function () {
       const image = document.querySelector('.card[data-id="synthetic-light-card"] img');
       return image && image.complete && image.naturalWidth === 1;
     });
@@ -62,5 +69,6 @@ test('Content Pipeline renders summary cards and loads their thumbnails separate
   }
   assert.ok(requests.some(function (request) { return request === '/api/store/pieces?view=cards'; }));
   assert.ok(requests.some(function (request) { return request.startsWith('/api/store/pieces/synthetic-light-card/thumbnail?'); }));
+  assert.equal(await page.locator('.final-check-card[data-id="synthetic-final-check-card"]').count(), 1);
   assert.deepEqual(errors, []);
 });

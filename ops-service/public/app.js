@@ -4628,6 +4628,7 @@
   }
 
   function finalCheckCardHtml(id, piece) {
+    var thumbSrc = piece.thumbnailUrl || piece.thumbnailDataUrl || '';
     var titles = piece.ytTitles || [];
     // Final Check edits the single title that the publish APIs will use.
     // Keep the existing autosave/recovery path, but do not offer unused
