@@ -47,6 +47,7 @@
     .qa-textarea::placeholder { color: var(--ink-faint); font-style: italic; }
     .qa-actions { display: flex; gap: 10px; align-items: center; }
     .qa-save { flex: 1; padding: 16px; font-size: 1.05rem; }
+    .qa-error { color: #ffd0a2; background: #261a13; border: 1px solid #8d5634; border-radius: 6px; padding: 10px 12px; margin: 10px 0 0; }
     .qa-toast {
       position: fixed; inset: 0; z-index: 30;
       display: flex; align-items: center; justify-content: center;
@@ -95,6 +96,7 @@
     <div class="qa-actions">
       <button type="button" class="btn-primary qa-save" id="saveBtn">Save to Rough Ideas</button>
     </div>
+    <p id="saveError" class="qa-error" role="alert" hidden></p>
     <div class="qa-toast" id="toast">
       <div class="qa-toast-card">
         <div class="qa-toast-check" aria-hidden="true">
@@ -122,6 +124,7 @@
       var authChecking = document.getElementById('authChecking');
       var ideaText = document.getElementById('ideaText');
       var saveBtn = document.getElementById('saveBtn');
+      var saveError = document.getElementById('saveError');
       var toast = document.getElementById('toast');
       var toastText = document.getElementById('toastText');
 
@@ -171,11 +174,17 @@
         if (!text || saving) return;
         saving = true;
         saveBtn.disabled = true;
+        saveError.hidden = true;
+        saveError.textContent = '';
         var firstLine = text.split('\n')[0].trim();
         var title = firstLine.length > 80 ? firstLine.slice(0, 80).trim() + '…' : firstLine;
 
         var newSeq = 0;
-        Store.getAll('pieces').then(function (rows) {
+        fetch('/api/store/pieces?view=quick-add', { credentials: 'include' }).then(function (response) {
+          if (!response.ok) throw new Error(response.status === 401 ? 'You may have been logged out. Please sign in again.' : 'Could not load the idea list. Check your connection and try again.');
+          return response.json();
+        }).then(function (rows) {
+          if (!Array.isArray(rows)) throw new Error('The idea list returned an unexpected response. Please try again.');
           var minOrder = 0;
           var seen = false;
           rows.forEach(function (p) {
@@ -191,17 +200,18 @@
           };
           return Store.put('pieces', piece);
         }).then(function (saved) {
-          saving = false;
-          saveBtn.disabled = false;
-          if (!saved) {
-            alert('Could not save — check your connection (or that you\'re still logged in) and try again.');
-            return;
-          }
+          if (!saved) throw new Error('The save was not confirmed. Check your connection and try again.');
           ideaText.value = '';
           toastText.textContent = 'Saved as #' + String(newSeq).padStart(3, '0');
           toast.classList.add('show');
           setTimeout(function () { toast.classList.remove('show'); }, 2200);
           ideaText.focus();
+        }).catch(function (error) {
+          saveError.textContent = 'Could not save this idea. ' + (error && error.message ? error.message : 'Check your connection and try again.');
+          saveError.hidden = false;
+        }).finally(function () {
+          saving = false;
+          saveBtn.disabled = false;
         });
       }
 

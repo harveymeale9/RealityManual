@@ -2201,7 +2201,9 @@ app.get('/api/store/:storeName', function (req, res) {
   }
   const rows = stmts.getAll.all(req.params.storeName);
   let records = rows.map(function (r) { return req.params.storeName === 'pieces' ? recordConcurrency.decodeRow(r) : JSON.parse(r.data); });
-  if (req.params.storeName === 'pieces' && req.query.view === 'cards') {
+  if (req.params.storeName === 'pieces' && req.query.view === 'quick-add') {
+    records = records.map(pieceCardView.asQuickAddRecord);
+  } else if (req.params.storeName === 'pieces' && req.query.view === 'cards') {
     records = records.map(pieceCardView.asCardRecord);
   }
   if (req.sessionRole === 'youtube-reviewer' && req.params.storeName === 'settings') {

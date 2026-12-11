@@ -2,7 +2,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { asCardRecord, mergeCardWrite, parseThumbnailDataUrl } = require('../src/pieceCardView');
+const { asCardRecord, asQuickAddRecord, mergeCardWrite, parseThumbnailDataUrl } = require('../src/pieceCardView');
+
+test('quick-add view returns only fields needed for the next rough-idea card', function () {
+  const piece = { id: 'piece-1', seq: 12, stage: 'ideation', order: -30, notesHtml: 'large notes',
+    transcript: 'large transcript', thumbnailDataUrl: 'large thumbnail', _recordVersion: 'version-1' };
+  assert.deepEqual(asQuickAddRecord(piece), { id: 'piece-1', seq: 12, stage: 'ideation', order: -30 });
+});
 
 test('board view omits embedded thumbnail bytes but retains card data and a versioned image URL', function () {
   const piece = { id: 'piece-1', stage: 'to_film', title: 'A card', notesHtml: '<p>Notes</p>',
