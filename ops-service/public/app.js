@@ -4179,11 +4179,17 @@
         '</div>' +
         '<button class="btn-primary" id="btnNew">+ New Piece</button>' +
       '</div>' +
+      '<div class="idea-stage-jumps" role="group" aria-label="Jump to idea cards">' +
+        '<button type="button" class="idea-stage-jump" data-board-jump="ideation">Rough Ideas <span data-stage-count="ideation"></span></button>' +
+        '<button type="button" class="idea-stage-jump" data-board-jump="big_ideas">Big Ideas <span data-stage-count="big_ideas"></span></button>' +
+        '<span class="idea-stage-scroll-hint">Swipe for more stages →</span>' +
+      '</div>' +
       '<div class="queue-coverage" id="queueCoverage" aria-label="Publishing runway"></div>' +
       '<div class="board-wrap" id="boardWrap"><div class="board" id="board"></div></div>' +
     '</div>';
 
   var board, statStrip, queueCoverage, boardWrap, draggingId = null;
+  var boardInitialScrollSet = false;
   var boardSettingsCache = null;
   // Which caption tab is currently selected on each Final Check card,
   // keyed by piece id — ephemeral (not persisted, resets on page load),
@@ -4781,6 +4787,21 @@
         body.scrollTop = columnScrollTops[body.dataset.stage];
       }
     });
+    ['ideation', 'big_ideas'].forEach(function (stageId) {
+      var count = board.querySelectorAll('.column[data-stage="' + stageId + '"] .card[data-id]').length;
+      document.querySelectorAll('[data-stage-count="' + stageId + '"]').forEach(function (badge) {
+        badge.textContent = String(count);
+      });
+    });
+    if (!boardInitialScrollSet) {
+      boardInitialScrollSet = true;
+      if (window.matchMedia('(max-width: 640px)').matches) {
+        var roughIdeasColumn = board.querySelector('.column[data-stage="ideation"]');
+        if (roughIdeasColumn) boardWrap.scrollLeft = roughIdeasColumn.offsetLeft - board.offsetLeft;
+      } else {
+        boardWrap.scrollLeft = scrollLeft;
+      }
+    }
     renderStats();
     renderQueueCoverage();
     bindBoardEvents();
@@ -5466,6 +5487,15 @@
     statStrip = document.getElementById('statStrip');
     queueCoverage = document.getElementById('queueCoverage');
     boardWrap = document.getElementById('boardWrap');
+    boardInitialScrollSet = false;
+
+    document.querySelectorAll('[data-board-jump]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var target = board.querySelector('.column[data-stage="' + button.dataset.boardJump + '"]');
+        if (!target) return;
+        boardWrap.scrollTo({ left: target.offsetLeft - board.offsetLeft, behavior: 'smooth' });
+      });
+    });
 
     bindPanning();
     bindKanbanContextMenu();
