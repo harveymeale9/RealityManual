@@ -1598,6 +1598,10 @@ body.role-reviewer .positive-comments { display: none; }
 .piece-conflict-toast { position: fixed; z-index: 1000; left: 50%; bottom: max(18px,env(safe-area-inset-bottom)); width: min(620px,calc(100vw - 28px)); transform: translate(-50%,18px); opacity: 0; pointer-events: none; padding: 13px 16px; border: 1px solid #d89a4a; border-radius: 8px; background: #281d0d; color: #ffd49a; box-shadow: 0 12px 30px rgba(0,0,0,.55); font: 700 .78rem/1.45 var(--font-body); transition: opacity .2s,transform .2s; }
 .piece-conflict-toast.show { opacity: 1; transform: translate(-50%,0); pointer-events: auto; }
 .piece-conflict-toast a { color: #ffe6af; text-decoration: underline; margin-left: 6px; }
+.piece-conflict-save { display: inline-block; margin: 10px 8px 0 0; padding: 7px 10px; border: 1px solid #d89a4a; border-radius: 6px; background: #493112; color: #fff0d5; cursor: pointer; font: inherit; }
+.piece-conflict-save:hover { background: #63451f; }
+.piece-conflict-save:disabled { opacity: .65; cursor: wait; }
+.piece-conflict-save[hidden] { display: none; }
 
 .modal-close {
   background: none; border: none; color: var(--ink-soft);

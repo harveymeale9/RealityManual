@@ -41,6 +41,29 @@ window.RMStore = (function () {
     return merged;
   }
 
+  // A real same-field conflict needs the writer to choose their visible
+  // draft explicitly. Rebase only the fields changed by that draft onto a
+  // fresh server record; unrelated fields from the newer record survive.
+  function rebasePieceDraft(base, body, latest, formValues) {
+    if (!base || !body || !latest || !latest._recordVersion) return null;
+    var changes = pieceChanges(base, body);
+    if (!changes) return null;
+    var currentForm = formValues || {};
+    Object.keys(currentForm).forEach(function (key) {
+      if (key === 'id' || key === '_recordVersion' || key === 'updatedAt') return;
+      if (!sameValue(currentForm[key], base[key]) || changes.indexOf(key) !== -1) {
+        if (changes.indexOf(key) === -1) changes.push(key);
+      }
+    });
+    var rebased = Object.assign({}, latest);
+    changes.forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(currentForm, key)) rebased[key] = currentForm[key];
+      else if (Object.prototype.hasOwnProperty.call(body, key)) rebased[key] = body[key];
+      else delete rebased[key];
+    });
+    return rememberPieceBase(rebased, latest);
+  }
+
   function apiFetch(path, opts) {
     opts = opts || {};
     opts.credentials = 'include';
@@ -87,12 +110,15 @@ window.RMStore = (function () {
       .catch(function () { return undefined; });
   }
 
-  function signalConflict(storeName, id, data) {
+  function signalConflict(storeName, id, data, base, body, changes) {
     window.dispatchEvent(new CustomEvent('rm-store-conflict', { detail: {
       storeName: storeName,
       id: id,
       latest: data && data.latest,
-      message: data && data.message
+      message: data && data.message,
+      base: storeName === 'pieces' ? base : null,
+      body: storeName === 'pieces' ? body : null,
+      changes: storeName === 'pieces' ? changes : null
     } }));
   }
 
@@ -127,7 +153,7 @@ window.RMStore = (function () {
             if (merged) return write(merged, retryCount + 1);
           }
           if (r.status === 409) {
-            signalConflict(storeName, record.id, data);
+            signalConflict(storeName, record.id, data, base, body, changes);
             var conflict = new Error(data.message || 'A newer version exists.');
             conflict.code = 'stale_write';
             throw conflict;
@@ -165,7 +191,7 @@ window.RMStore = (function () {
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (data) {
           if (r.status === 409) {
-            signalConflict(storeName, id, data);
+            signalConflict(storeName, id, data, null, null, null);
             var conflict = new Error(data.message || 'A newer version exists.');
             conflict.code = 'stale_write';
             throw conflict;
@@ -444,6 +470,7 @@ window.RMStore = (function () {
     API_BASE: API_BASE,
     SHORT_TYPES: SHORT_TYPES,
     nextSeq: nextSeq,
+    rebasePieceDraft: rebasePieceDraft,
     applyCaptionLink: applyCaptionLink,
     captionAllowsTrackedLink: captionAllowsTrackedLink,
     stripCaptionLink: stripCaptionLink,

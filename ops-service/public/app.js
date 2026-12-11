@@ -2662,6 +2662,8 @@
   var PIECE_DRAFTS_KEY = 'rm-content-piece-drafts-v1';
   var PIECE_RECOVERY_KEY = 'rm-content-piece-recovery-v1';
   var activeConflictId = null;
+  var activeConflictDraft = null;
+  var conflictSaveButton = null;
   var pieceDraftStorageFailed = false;
 
   function readPieceDrafts() {
@@ -2734,7 +2736,7 @@
     return Promise.resolve(rows);
   }
 
-  function showPieceConflict(message, sticky) {
+  function showPieceConflict(message, sticky, offerReapply) {
     var toast = document.getElementById('pieceConflictToast');
     if (!toast) {
       toast = document.createElement('div');
@@ -2748,22 +2750,76 @@
     recoveryLink.href = '/draft-recovery.html';
     recoveryLink.textContent = ' Open Draft Recovery';
     toast.appendChild(recoveryLink);
+    if (!conflictSaveButton) {
+      conflictSaveButton = document.createElement('button');
+      conflictSaveButton.type = 'button';
+      conflictSaveButton.className = 'piece-conflict-save';
+      conflictSaveButton.textContent = 'Save my edits on latest card';
+      conflictSaveButton.addEventListener('click', saveCurrentConflictDraft);
+    }
+    conflictSaveButton.hidden = !offerReapply;
+    toast.appendChild(conflictSaveButton);
     toast.classList.add('show');
     clearTimeout(conflictToastTimer);
     if (!sticky) conflictToastTimer = setTimeout(function () { toast.classList.remove('show'); }, 12000);
+  }
+
+  function saveCurrentConflictDraft() {
+    var conflict = activeConflictDraft;
+    if (!conflict || !activeId || activeId !== conflict.id || conflictSaveButton.disabled) return;
+    clearTimeout(saveTimer);
+    conflictSaveButton.disabled = true;
+    conflictSaveButton.textContent = 'Saving…';
+    Store.get('pieces', conflict.id).then(function (latest) {
+      if (!latest) throw new Error('Could not load the latest card version. Your recovery copy is still kept.');
+      var formValues = activeId === conflict.id ? currentFormValues() : {};
+      var rebased = Store.rebasePieceDraft(conflict.base, conflict.body, latest, formValues);
+      if (!rebased) throw new Error('Could not safely prepare your edits. Your recovery copy is still kept.');
+      rebased.updatedAt = nowIso();
+      pieces[conflict.id] = rebased;
+      var snapshot = Object.assign({}, rebased, formValues, { updatedAt: rebased.updatedAt });
+      var revision = storePieceDraftSnapshot(snapshot);
+      protectPieceDraft(conflict.id, { revision: revision, piece: snapshot });
+      return Store.put('pieces', rebased).then(function (saved) {
+        return { saved: saved, revision: revision };
+      });
+    }).then(function (result) {
+      pieces[conflict.id] = result.saved;
+      activeConflictId = null;
+      activeConflictDraft = null;
+      metaUpdated.textContent = 'Updated ' + fmtFull(result.saved.updatedAt);
+      acknowledgePieceSave(conflict.id, result.revision);
+      var toast = document.getElementById('pieceConflictToast');
+      if (toast) toast.classList.remove('show');
+      notifyPiecesChanged();
+    }).catch(function (error) {
+      if (!error || error.code !== 'stale_write') {
+        showPieceConflict((error && error.message) || 'Could not save your edits yet. Your recovery copy is still kept.', true, !!activeConflictDraft);
+      }
+    }).finally(function () {
+      if (!conflictSaveButton) return;
+      conflictSaveButton.disabled = false;
+      conflictSaveButton.textContent = 'Save my edits on latest card';
+      conflictSaveButton.hidden = !activeConflictDraft;
+    });
   }
 
   window.addEventListener('rm-store-conflict', function (event) {
     var detail = event.detail || {};
     if (detail.storeName !== 'pieces') return;
     clearTimeout(saveTimer);
-    if (activeId && activeId === detail.id && pieces[activeId]) {
+    var canReapply = !!(detail.base && detail.body && activeId && activeId === detail.id && pieces[activeId] && pieceModal &&
+      pieceModal.getAttribute('aria-hidden') === 'false');
+    activeConflictDraft = canReapply ? { id: detail.id, base: detail.base, body: detail.body } : null;
+    if (canReapply) {
       var snapshot = Object.assign({}, pieces[activeId], currentFormValues(), { updatedAt: nowIso() });
       var revision = storePieceDraftSnapshot(snapshot);
       protectPieceDraft(activeId, { revision: revision, piece: snapshot });
       activeConflictId = activeId;
     }
-    showPieceConflict('This card changed while you were editing. Your text is still visible here and a protected copy is in Draft Recovery. Copy it before reloading.', true);
+    showPieceConflict(canReapply
+      ? 'This card changed while you were editing. Your text is still visible and backed up. “Save my edits” reapplies only your changed fields to the latest card; other fields stay as they are. Or use Draft Recovery.'
+      : 'This card changed after your edit began. The newer server version was kept. Check Draft Recovery before editing again.', true, canReapply);
     Store.getAll('pieces').then(function (rows) {
       var fresh = {};
       rows.forEach(function (piece) { fresh[piece.id] = piece; });

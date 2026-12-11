@@ -25,6 +25,7 @@ function fixture() {
       current = { ...body, _recordVersion: 'v' + (Number(current._recordVersion.slice(1)) + 1) };
       return new Response(JSON.stringify(current), { status: 200 });
     }
+    if (url.startsWith('/api/store/pieces/')) return new Response(JSON.stringify(current));
     if (url === '/api/store/pieces') return new Response(JSON.stringify([current]));
     throw new Error('Unexpected request: ' + url);
   };
@@ -69,4 +70,32 @@ test('two different edits to the same field still conflict and protect the newer
   assert.equal(f.current.title, 'Other device title');
   assert.equal(f.events.length, 1);
   assert.equal(f.writes, 1);
+});
+
+test('explicit draft reapply keeps unrelated latest fields and saves the current visible text', async () => {
+  const f = fixture();
+  const piece = (await f.store.getAll('pieces'))[0];
+  const base = { ...piece };
+  piece.notesHtml = '<p>Text at first save</p>';
+  const body = { ...piece };
+  f.serverUpdate({ notesHtml: '<p>Newer server text</p>', stage: 'uploaded', contentType: 'longform' });
+
+  const latest = await f.store.get('pieces', piece.id);
+  const rebased = f.store.rebasePieceDraft(base, body, latest, {
+    notesHtml: '<p>My complete visible draft</p>',
+    platforms: ['facebook']
+  });
+  assert.equal(rebased.notesHtml, '<p>My complete visible draft</p>');
+  assert.equal(rebased.platforms[0], 'facebook');
+  assert.equal(rebased.stage, 'uploaded');
+  assert.equal(rebased.contentType, 'longform');
+  await f.store.put('pieces', rebased);
+  assert.equal(f.current.notesHtml, '<p>My complete visible draft</p>');
+  assert.equal(f.current.stage, 'uploaded');
+  assert.equal(f.current.contentType, 'longform');
+});
+
+test('draft reapply refuses a latest card without an optimistic version', () => {
+  const f = fixture();
+  assert.equal(f.store.rebasePieceDraft({ title: 'Base' }, { title: 'Draft' }, { title: 'Latest' }, {}), null);
 });
