@@ -8,18 +8,21 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   48ddcba..ce65d8f  main       -> origin/main
+   ce65d8f..891f885  main       -> origin/main
 + git merge --ff-only origin/main
-Updating 48ddcba..ce65d8f
+Updating ce65d8f..891f885
 Fast-forward
- CLAUDE.md                                    | 27 ++++++++++++
- ops-service/.ci/last-run.log                 | 23 +++++-----
- ops-service/public/app.js                    | 63 +++++++++++++++++++++-------
- ops-service/public/index.html                |  2 +-
- ops-service/test/finalCheckPublishUi.test.js | 11 +++--
- 5 files changed, 96 insertions(+), 30 deletions(-)
+ ops-service/.ci/last-run.log                       | 23 +++----
+ ops-service/public/app.js                          | 62 +++++++++++++++++-
+ ops-service/public/index.html                      |  6 +-
+ ops-service/public/lib/store.js                    | 35 +++++++++--
+ ops-service/public/style.css                       |  4 ++
+ .../test/pieceConflictRecovery.browser.test.js     | 73 ++++++++++++++++++++++
+ ops-service/test/storeConflictMerge.test.js        | 29 +++++++++
+ 7 files changed, 211 insertions(+), 21 deletions(-)
+ create mode 100644 ops-service/test/pieceConflictRecovery.browser.test.js
 ++ git rev-parse HEAD
-+ NEW_HEAD=ce65d8f9d2f2071ddb403a28ac0a5061fc75a5a7
++ NEW_HEAD=891f885df293b0bd361ab10afec6ed48ca3200e1
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -32,12 +35,12 @@ Already up to date.
 + NEEDS_REBUILD=1
 + '[' -n b4378d5f0dd606422e93c13d48bdf8f5e3b76b71 ']'
 + git cat-file -e 'b4378d5f0dd606422e93c13d48bdf8f5e3b76b71^{commit}'
-++ git diff --name-only b4378d5f0dd606422e93c13d48bdf8f5e3b76b71 ce65d8f9d2f2071ddb403a28ac0a5061fc75a5a7 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
+++ git diff --name-only b4378d5f0dd606422e93c13d48bdf8f5e3b76b71 891f885df293b0bd361ab10afec6ed48ca3200e1 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
 + '[' -z '' ']'
 + NEEDS_REBUILD=0
 + '[' 0 = 1 ']'
 + '[' 0 = 0 ']'
-+ echo 'no backend changes between b4378d5f0dd606422e93c13d48bdf8f5e3b76b71 and ce65d8f9d2f2071ddb403a28ac0a5061fc75a5a7 — already live via git pull, skipping rebuild/restart'
-no backend changes between b4378d5f0dd606422e93c13d48bdf8f5e3b76b71 and ce65d8f9d2f2071ddb403a28ac0a5061fc75a5a7 — already live via git pull, skipping rebuild/restart
++ echo 'no backend changes between b4378d5f0dd606422e93c13d48bdf8f5e3b76b71 and 891f885df293b0bd361ab10afec6ed48ca3200e1 — already live via git pull, skipping rebuild/restart'
+no backend changes between b4378d5f0dd606422e93c13d48bdf8f5e3b76b71 and 891f885df293b0bd361ab10afec6ed48ca3200e1 — already live via git pull, skipping rebuild/restart
 + exit 0
 ssh exit code: 0
