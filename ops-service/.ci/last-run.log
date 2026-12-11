@@ -8,16 +8,15 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   77e84e1..7bc7481  main       -> origin/main
+   7bc7481..55d5332  main       -> origin/main
 + git merge --ff-only origin/main
-Updating 77e84e1..7bc7481
+Updating 7bc7481..55d5332
 Fast-forward
- ops-service/.ci/last-run.log                      | 1693 +--------------------
- ops-service/public/app.js                         |    1 +
- ops-service/test/pieceCardSummary.browser.test.js |   12 +-
- 3 files changed, 63 insertions(+), 1643 deletions(-)
+ ops-service/.ci/last-run.log  | 173 ++++--------------------------------------
+ ops-service/public/index.html |   2 +-
+ 2 files changed, 17 insertions(+), 158 deletions(-)
 ++ git rev-parse HEAD
-+ NEW_HEAD=7bc748125b60d48f7aabf69c7c2c13c22174197e
++ NEW_HEAD=55d5332c789d8dbb6cddedd014cc9113bbe4272c
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -30,12 +29,12 @@ Already up to date.
 + NEEDS_REBUILD=1
 + '[' -n 77e84e1225018dfcd9301d9c6e54b5bdb3bfb073 ']'
 + git cat-file -e '77e84e1225018dfcd9301d9c6e54b5bdb3bfb073^{commit}'
-++ git diff --name-only 77e84e1225018dfcd9301d9c6e54b5bdb3bfb073 7bc748125b60d48f7aabf69c7c2c13c22174197e -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
+++ git diff --name-only 77e84e1225018dfcd9301d9c6e54b5bdb3bfb073 55d5332c789d8dbb6cddedd014cc9113bbe4272c -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
 + '[' -z '' ']'
 + NEEDS_REBUILD=0
 + '[' 0 = 1 ']'
 + '[' 0 = 0 ']'
-+ echo 'no backend changes between 77e84e1225018dfcd9301d9c6e54b5bdb3bfb073 and 7bc748125b60d48f7aabf69c7c2c13c22174197e — already live via git pull, skipping rebuild/restart'
-no backend changes between 77e84e1225018dfcd9301d9c6e54b5bdb3bfb073 and 7bc748125b60d48f7aabf69c7c2c13c22174197e — already live via git pull, skipping rebuild/restart
++ echo 'no backend changes between 77e84e1225018dfcd9301d9c6e54b5bdb3bfb073 and 55d5332c789d8dbb6cddedd014cc9113bbe4272c — already live via git pull, skipping rebuild/restart'
+no backend changes between 77e84e1225018dfcd9301d9c6e54b5bdb3bfb073 and 55d5332c789d8dbb6cddedd014cc9113bbe4272c — already live via git pull, skipping rebuild/restart
 + exit 0
 ssh exit code: 0
