@@ -25441,3 +25441,30 @@ Production/Final Check records, or publishing state. Severe slow-path network
 delivery can still delay playback after the user presses Play; this change
 prevents that transfer from competing with Kanban before then and makes the
 delay visible.
+
+## Reduce Kanban card and Project Manager polling payloads (2026-12-11)
+
+Harvey reported that Kanban cards were not appearing despite Analytics,
+background artwork, and mailbox views loading normally, and that the
+Project Manager chat took longer than usual. Host load and service health
+were normal. Nginx showed fast Express upstream generation (about 0.05–0.09s
+for `/api/store/pieces` and 0.01–0.05s for `/api/voice/messages`) but very
+slow end-to-end delivery: pieces responses ranged from 8s to 134s, while the
+multi-megabyte JSON contained roughly 2.9 MB of embedded thumbnail data,
+680 KB of notes and 348 KB of transcript text. Chat was transferring up to
+60 full message records (about 170 KB) every 2.5 seconds. Small analytics
+responses stayed under 0.1s, consistent with Harvey's observation.
+
+The Content Pipeline now requests a card view without inline thumbnail
+bytes; each image loads lazily from a separate authenticated, cacheable,
+ETag-aware thumbnail endpoint. Summary card writes merge onto the existing
+full record server-side, preserving transcripts, notes, and thumbnails.
+The Upload Files view still requests full records. Project Manager polling
+loads its initial history once, then requests only newer messages and sparse
+status/activity deltas for active conversations, merging those into its
+local full-message cache. This removes repeated history and thumbnail
+transfers without deleting or modifying any card content. Regression tests
+cover safe summary writes, image validation, incremental chat merging, and
+real-browser card visibility plus separate thumbnail loading. Full
+ops-service suite passed 457/457. Deployment and live verification are
+pending; do not claim the fix is live until the actual service and browser

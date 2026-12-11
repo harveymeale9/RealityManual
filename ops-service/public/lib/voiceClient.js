@@ -192,8 +192,14 @@ window.RMVoice = (function () {
     });
   }
 
-  function listMessages(limit) {
-    return fetch(API_BASE + '/api/voice/messages?limit=' + (limit || 30), { credentials: 'include' })
+  function listMessages(limit, cursor) {
+    var query = '?limit=' + (limit || 30);
+    if (cursor && cursor.afterCreatedAt && cursor.afterId) {
+      query += '&afterCreatedAt=' + encodeURIComponent(cursor.afterCreatedAt) +
+        '&afterId=' + encodeURIComponent(cursor.afterId);
+      if (cursor.activeIds && cursor.activeIds.length) query += '&activeIds=' + encodeURIComponent(cursor.activeIds.join(','));
+    }
+    return fetch(API_BASE + '/api/voice/messages' + query, { credentials: 'include' })
       .then(function (r) { if (!r.ok) throw new Error('Could not load history'); return r.json(); });
   }
 
@@ -1062,6 +1068,8 @@ window.RMVoice = (function () {
     var intervalMs = opts.intervalMs || 2500;
     var limit = opts.limit || 60;
     var known = {}; // id -> { bucket, activityLen }
+    var latestCreatedAt = '';
+    var latestId = '';
     var stopped = false;
     var timer = null;
 
@@ -1073,7 +1081,7 @@ window.RMVoice = (function () {
       var seen = known[row.id];
       var isNew = !seen;
       if (!seen) {
-        known[row.id] = seen = { bucket: null, activityLen: 0, hadEarlyAck: false, contentSignature: null };
+        known[row.id] = seen = { bucket: null, activityLen: 0, hadEarlyAck: false, contentSignature: null, row: null };
         if (callbacks.onNewMessage) callbacks.onNewMessage(row);
       }
       // Fires once, the moment early_ack first appears — well before the
@@ -1109,13 +1117,41 @@ window.RMVoice = (function () {
         callbacks.onUpdate(row);
       }
       seen.contentSignature = contentSignature;
+      seen.row = row;
     }
 
     function tick() {
       if (stopped) return;
-      listMessages(limit).then(function (rows) {
-        rows.slice().reverse().forEach(applyRow);
-        if (callbacks.onTick) callbacks.onTick(rows);
+      var recentIds = Object.keys(known).filter(function (id) {
+        return known[id].row && known[id].row.created_at;
+      }).sort(function (a, b) {
+        var aTime = known[a].row.created_at;
+        var bTime = known[b].row.created_at;
+        return aTime === bTime ? (a < b ? 1 : -1) : (aTime < bTime ? 1 : -1);
+      }).slice(0, 10);
+      var watchedIds = Object.keys(known).filter(function (id) { return known[id].bucket === 'inflight'; });
+      recentIds.forEach(function (id) { if (watchedIds.indexOf(id) === -1) watchedIds.push(id); });
+      var cursor = latestCreatedAt && latestId ? {
+        afterCreatedAt: latestCreatedAt,
+        afterId: latestId,
+        activeIds: watchedIds.slice(0, 100)
+      } : null;
+      listMessages(limit, cursor).then(function (rows) {
+        rows.slice().reverse().forEach(function (incoming) {
+          var row = incoming;
+          var seen = known[row.id];
+          if (row._delta && seen && seen.row) {
+            row = Object.assign({}, seen.row, row);
+            delete row._delta;
+          }
+          if (row.created_at && (row.created_at > latestCreatedAt ||
+              (row.created_at === latestCreatedAt && row.id > latestId))) {
+            latestCreatedAt = row.created_at;
+            latestId = row.id;
+          }
+          applyRow(row);
+        });
+        if (callbacks.onTick) callbacks.onTick(Object.keys(known).map(function (id) { return known[id].row; }).filter(Boolean));
       }).catch(function () {
         // transient network hiccup or backend hiccup — just try again next
         // tick, same "never break the page" spirit as the analytics client.
@@ -1136,7 +1172,11 @@ window.RMVoice = (function () {
       // instant feedback — marks the row known so the next tick updates that
       // same message in place instead of rendering a duplicate from scratch.
       markKnown: function (row) {
-        known[row.id] = { bucket: bucketOf(row.status || 'pending'), activityLen: 0, contentSignature: null };
+        known[row.id] = { bucket: bucketOf(row.status || 'pending'), activityLen: 0, contentSignature: null, row: row };
+        if (row.created_at && (row.created_at > latestCreatedAt || (row.created_at === latestCreatedAt && row.id > latestId))) {
+          latestCreatedAt = row.created_at;
+          latestId = row.id;
+        }
       }
     };
   }

@@ -2657,6 +2657,7 @@
 
   var pieces = {};
   var piecesLoadedPromise = null;
+  var piecesLoadedView = 'full';
   var conflictToastTimer = null;
   var saveFailureToastId = null;
   var PIECE_DRAFTS_KEY = 'rm-content-piece-drafts-v1';
@@ -2737,8 +2738,10 @@
       var draft = drafts[id];
       if (!draft || !draft.piece || !draft.piece.id) return;
       var existing = pieces[id];
+      var summaryOnly = existing && existing._summaryRecord;
       var keys = Object.keys(Object.assign({}, draft.piece, existing || {})).filter(function (key) {
-        return key !== 'updatedAt' && key !== '_recordVersion';
+        return key !== 'updatedAt' && key !== '_recordVersion' && key !== '_summaryRecord' &&
+          !(summaryOnly && (key === 'thumbnailDataUrl' || key === 'thumbnailUrl'));
       });
       if (existing && keys.every(function (key) {
         return JSON.stringify(draft.piece[key]) === JSON.stringify(existing[key]);
@@ -2944,9 +2947,12 @@
     });
   }
 
-  function ensurePiecesLoaded() {
-    if (!piecesLoadedPromise) {
-      piecesLoadedPromise = Store.getAll('pieces').then(function (rows) {
+  function ensurePiecesLoaded(view) {
+    var wantedView = view === 'cards' ? 'cards' : 'full';
+    if (!piecesLoadedPromise || (wantedView === 'full' && piecesLoadedView !== 'full')) {
+      piecesLoadedView = wantedView;
+      piecesLoadedPromise = Store.getAll('pieces', wantedView === 'cards' ? 'cards' : undefined).then(function (rows) {
+        pieces = {};
         rows.forEach(function (r) { pieces[r.id] = r; });
         return recoverPieceDrafts(rows).then(function () {
           backfillMissingSeqs(rows);
@@ -3062,8 +3068,9 @@
   function syncTags(p) {
     var tags = {};
     (p.tags || []).forEach(function (t) { tags[t] = true; });
-    if (p.thumbnailDataUrl) tags.thumbnail_selected = true; else delete tags.thumbnail_selected;
-    if (p.thumbnailDataUrl && p.thumbnailCaptionRemovalRequested) tags.thumbnail_caption_cleanup_requested = true;
+    var hasThumbnail = !!(p.thumbnailDataUrl || p.thumbnailUrl);
+    if (hasThumbnail) tags.thumbnail_selected = true; else delete tags.thumbnail_selected;
+    if (hasThumbnail && p.thumbnailCaptionRemovalRequested) tags.thumbnail_caption_cleanup_requested = true;
     else delete tags.thumbnail_caption_cleanup_requested;
     if ((p.ytTitles || []).length) tags.titles_selected = true; else delete tags.titles_selected;
     if (p.audioTrackId) tags.music_added = true; else delete tags.music_added;
@@ -4524,13 +4531,14 @@
     // it's past In Production (§128's auto-capture) — Harvey asked for this
     // after noticing a normal (non-Final-Check) kanban card gave no
     // visual hint at all of which video it actually was.
-    var thumbHtml = piece.thumbnailDataUrl ? '<div class="card-thumb"><img src="' + piece.thumbnailDataUrl + '" alt="" /></div>' : '';
+    var thumbSrc = piece.thumbnailUrl || piece.thumbnailDataUrl || '';
+    var thumbHtml = thumbSrc ? '<div class="card-thumb"><img loading="lazy" decoding="async" src="' + escapeHtml(thumbSrc) + '" alt="" /></div>' : '';
     if (piece.stage === 'publishing_queue' && piece.hasVideo) {
       // Reuse Final Check's 720p review player and its existing playback
       // binding. Never attach the multi-gigabyte publish master to the board.
       thumbHtml = '<div class="fc-video-wrap queue-video-wrap' + (piece.videoIsVertical ? ' is-vertical' : '') + '">' +
         '<video class="fc-video" data-id="' + id + '" playsinline preload="metadata"' +
-          (piece.thumbnailDataUrl ? ' poster="' + piece.thumbnailDataUrl + '"' : '') + '></video>' +
+          (thumbSrc ? ' poster="' + escapeHtml(thumbSrc) + '"' : '') + '></video>' +
         '<div class="fc-video-overlay"><span class="fc-play-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 6l10 6-10 6V6Z"/></svg></span></div>' +
         '</div>' +
         '<div class="fc-player-controls queue-player-controls">' +
@@ -4677,7 +4685,7 @@
           // range request on board render, competing with the board/API on a
           // slow connection.
           '<video class="fc-video" data-id="' + id + '" playsinline preload="none"' +
-            (piece.thumbnailDataUrl ? ' poster="' + piece.thumbnailDataUrl + '"' : '') +
+            (thumbSrc ? ' poster="' + escapeHtml(thumbSrc) + '"' : '') +
             '></video>' +
           '<div class="fc-video-overlay">' +
             '<span class="fc-play-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 6l10 6-10 6V6Z"/></svg></span>' +
@@ -5542,7 +5550,7 @@
         contentOpsRefreshTimer = setTimeout(refreshContentOps, 60000);
         return;
       }
-      Store.getAll('pieces').then(function (rows) {
+      Store.getAll('pieces', 'cards').then(function (rows) {
         var incoming = {};
         var changed = rows.length !== Object.keys(pieces).length;
         var progressOnly = !changed;
@@ -5673,7 +5681,7 @@
     // changed (not just "something changed") can use this instead of the
     // plain notify above to get a real move animation for that one card.
     window.__rmOnPieceMoved = animateBoardMove;
-    ensurePiecesLoaded().then(function () { render(); startContentOpsRefresh(); });
+    ensurePiecesLoaded('cards').then(function () { render(); startContentOpsRefresh(); });
     // Final Check cards (see finalCheckCardHtml below) show the real
     // rendered caption inline, which needs Settings' caption templates —
     // fetched once here rather than only when Harvey happens to visit

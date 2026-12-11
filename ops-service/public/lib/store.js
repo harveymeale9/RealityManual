@@ -79,8 +79,9 @@ window.RMStore = (function () {
       .catch(function () { return record; });
   }
 
-  function getAll(storeName) {
-    return apiFetch('/api/store/' + storeName)
+  function getAll(storeName, view) {
+    var path = '/api/store/' + storeName + (view ? '?view=' + encodeURIComponent(view) : '');
+    return apiFetch(path)
       .then(function (r) { return r.ok ? r.json() : []; })
       .then(function (records) {
         if (storeName === 'pieces') records.forEach(function (record) { rememberPieceBase(record, record); });

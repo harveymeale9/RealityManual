@@ -39,6 +39,7 @@ const youtubeCompetitorService = require('./src/youtubeCompetitorService');
 const researchIdeaService = require('./src/researchIdeaService');
 const agentUsage = require('./src/agentUsage');
 const recordConcurrency = require('./src/recordConcurrency');
+const pieceCardView = require('./src/pieceCardView');
 const backgroundMonitorService = require('./src/backgroundMonitorService');
 const bufferService = require('./src/bufferService');
 const bufferPublicationSyncService = require('./src/bufferPublicationSync');
@@ -2200,10 +2201,27 @@ app.get('/api/store/:storeName', function (req, res) {
   }
   const rows = stmts.getAll.all(req.params.storeName);
   let records = rows.map(function (r) { return req.params.storeName === 'pieces' ? recordConcurrency.decodeRow(r) : JSON.parse(r.data); });
+  if (req.params.storeName === 'pieces' && req.query.view === 'cards') {
+    records = records.map(pieceCardView.asCardRecord);
+  }
   if (req.sessionRole === 'youtube-reviewer' && req.params.storeName === 'settings') {
     records = records.map(redactSettingsForReviewer);
   }
   res.json(records);
+});
+
+app.get('/api/store/pieces/:id/thumbnail', function (req, res) {
+  if (!isValidId(req.params.id)) return res.status(400).json({ error: 'invalid_id' });
+  const row = stmts.getOne.get('pieces', req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  const piece = recordConcurrency.decodeRow(row);
+  const image = pieceCardView.parseThumbnailDataUrl(piece.thumbnailDataUrl);
+  if (!image) return res.status(404).json({ error: 'thumbnail_not_found' });
+  const etag = '"' + crypto.createHash('sha256').update(image.data).digest('hex') + '"';
+  res.set('Cache-Control', 'private, max-age=300');
+  res.set('ETag', etag);
+  if (req.get('If-None-Match') === etag) return res.status(304).end();
+  res.type(image.mimeType).send(image.data);
 });
 
 app.get('/api/store/:storeName/:id', function (req, res) {
@@ -2293,6 +2311,9 @@ app.put('/api/store/:storeName/:id', function (req, res) {
     if (existingRow) {
       const existing = JSON.parse(existingRow.data);
       existingPiece = existing;
+      if (req.body._summaryRecord === true) {
+        req.body = pieceCardView.mergeCardWrite(existing, req.body);
+      }
       const versionCheck = recordConcurrency.preparePieceWrite(existingRow, req.body, id);
       if (versionCheck.conflict) {
         return res.status(409).json({
@@ -5920,6 +5941,39 @@ function hydrateVoiceMessageRow(row) {
 
 app.get('/api/voice/messages', function (req, res) {
   const limit = Math.min(parseInt(req.query.limit, 10) || 30, 100);
+  const afterCreatedAt = String(req.query.afterCreatedAt || '').slice(0, 64);
+  const afterId = String(req.query.afterId || '').slice(0, 128);
+  const activeIds = String(req.query.activeIds || '').split(',').filter(function (id) {
+    return /^[A-Za-z0-9_-]{1,128}$/.test(id);
+  }).slice(0, 100);
+  if (afterCreatedAt && afterId) {
+    const conditions = ['(created_at > ? OR (created_at = ? AND id > ?))'];
+    const params = [afterCreatedAt, afterCreatedAt, afterId];
+    if (activeIds.length) {
+      conditions.push('id IN (' + activeIds.map(function () { return '?'; }).join(',') + ')');
+      params.push.apply(params, activeIds);
+    }
+    params.push(100);
+    const rows = db.prepare("SELECT * FROM voice_messages WHERE notification_kind NOT IN ('superseded_mail_alert','mail_work') AND (" + conditions.join(' OR ') + ') ORDER BY created_at DESC, id DESC LIMIT ?')
+      .all.apply(null, params);
+    res.json(rows.map(function (raw) {
+      const row = hydrateVoiceMessageRow(raw);
+      if (activeIds.indexOf(row.id) === -1) return row;
+      const delta = { _delta: true };
+      ['id', 'created_at', 'status', 'reply_text', 'error_message', 'completed_at',
+        'notification_unread', 'replyAttachments'].forEach(function (key) {
+        if (Object.prototype.hasOwnProperty.call(row, key)) delta[key] = row[key];
+      });
+      if (row.status === 'pending' || row.status === 'running') {
+        ['activity_log', 'activity_updated_at', 'early_ack', 'runner_started_at',
+          'runner_heartbeat_at'].forEach(function (key) {
+          if (Object.prototype.hasOwnProperty.call(row, key)) delta[key] = row[key];
+        });
+      }
+      return delta;
+    }));
+    return;
+  }
   res.json(stmts.listVoiceMessages.all(limit).map(hydrateVoiceMessageRow));
 });
 

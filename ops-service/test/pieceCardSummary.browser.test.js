@@ -1,0 +1,66 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+
+test('Content Pipeline renders summary cards and loads their thumbnails separately', async function (t) {
+  const publicRoot = path.join(__dirname, '..', 'public');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l6sAAAAASUVORK5CYII=', 'base64');
+  const piece = {
+    id: 'synthetic-light-card', title: 'Synthetic card', stage: 'uploaded', contentType: 'longform',
+    createdAt: new Date().toISOString(), _recordVersion: 'synthetic-v1', _summaryRecord: true,
+    thumbnailUrl: '/api/store/pieces/synthetic-light-card/thumbnail?v=synthetic-v1'
+  };
+  const requests = [];
+  const server = http.createServer(function (req, res) {
+    const url = new URL(req.url, 'http://localhost');
+    requests.push(url.pathname + url.search);
+    if (url.pathname === '/api/me') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true,"role":"admin"}');
+    if (url.pathname === '/api/store/pieces' && url.searchParams.get('view') === 'cards') {
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([piece]));
+    }
+    if (url.pathname === '/api/store/pieces/synthetic-light-card/thumbnail') {
+      return res.writeHead(200, { 'Content-Type': 'image/png', ETag: '"synthetic-v1"' }).end(png);
+    }
+    if (url.pathname.startsWith('/api/')) return res.writeHead(200, { 'Content-Type': 'application/json' }).end('[]');
+    const file = path.resolve(publicRoot, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    if (!file.startsWith(publicRoot + path.sep)) return res.writeHead(403).end();
+    fs.readFile(file, function (error, body) {
+      if (error) return res.writeHead(404).end();
+      const ext = path.extname(file);
+      res.writeHead(200, { 'Content-Type': ext === '.js' ? 'text/javascript' : ext === '.css' ? 'text/css' : 'text/html' }).end(body);
+    });
+  });
+  await new Promise(function (resolve) { server.listen(0, '127.0.0.1', resolve); });
+  t.after(function () { server.close(); });
+  const browser = await chromium.launch({ headless: true, executablePath: '/root/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--no-sandbox'] });
+  t.after(function () { browser.close(); });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+  const errors = [];
+  page.on('pageerror', function (error) { errors.push(error.message); });
+  page.on('console', function (message) { if (message.type() === 'error') errors.push(message.text()); });
+  page.setDefaultTimeout(10000);
+  await page.goto('http://127.0.0.1:' + server.address().port + '/#content-ops');
+  const card = page.locator('.card[data-id="synthetic-light-card"]');
+  try { await card.waitFor({ state: 'visible' }); } catch (error) {
+    throw new Error('Synthetic card did not render; requests=' + JSON.stringify(requests) + '; text=' + (await page.locator('body').innerText()).slice(0, 1000) + '; console=' + errors.join(' | '));
+  }
+  const image = card.locator('img');
+  await image.waitFor({ state: 'attached' });
+  await image.scrollIntoViewIfNeeded();
+  try {
+    await page.waitForFunction(function () {
+      const image = document.querySelector('.card[data-id="synthetic-light-card"] img');
+      return image && image.complete && image.naturalWidth === 1;
+    });
+  } catch (error) {
+    throw new Error('Thumbnail did not load; requests=' + JSON.stringify(requests) + '; image=' + JSON.stringify(await image.evaluate(function (el) { return { src: el.src, complete: el.complete, naturalWidth: el.naturalWidth }; })) + '; console=' + errors.join(' | '));
+  }
+  assert.ok(requests.some(function (request) { return request === '/api/store/pieces?view=cards'; }));
+  assert.ok(requests.some(function (request) { return request.startsWith('/api/store/pieces/synthetic-light-card/thumbnail?'); }));
+  assert.deepEqual(errors, []);
+});

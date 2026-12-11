@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-function loadVoiceClient(rowsByTick) {
+function loadVoiceClient(rowsByTick, requestedUrls) {
   let tick = 0;
   const context = {
     console,
@@ -16,7 +16,8 @@ function loadVoiceClient(rowsByTick) {
     Blob,
     AbortController,
     navigator: {},
-    fetch: function () {
+    fetch: function (url) {
+      if (requestedUrls) requestedUrls.push(url);
       const rows = rowsByTick[Math.min(tick++, rowsByTick.length - 1)];
       return Promise.resolve({ ok: true, json: function () { return Promise.resolve(rows); } });
     }
@@ -30,6 +31,7 @@ function loadVoiceClient(rowsByTick) {
 test('syncThread reports assistant attachments added after a completed bubble', async function () {
   const base = {
     id: 'message-images',
+    created_at: '2026-10-12T09:43:23.000Z',
     status: 'done',
     transcript: 'Show me the mockups',
     reply_text: 'Here they are.',
@@ -39,7 +41,7 @@ test('syncThread reports assistant attachments added after a completed bubble', 
   const withImages = Object.assign({}, base, {
     replyAttachments: [{ name: 'mockup.png', url: '/api/voice/messages/message-images/reply-attachments/0' }]
   });
-  const Voice = loadVoiceClient([[base], [withImages]]);
+  const Voice = loadVoiceClient([[base], [Object.assign({ _delta: true }, withImages)]]);
 
   await new Promise(function (resolve, reject) {
     let doneCount = 0;
@@ -61,6 +63,34 @@ test('syncThread reports assistant attachments added after a completed bubble', 
       }
     }, { intervalMs: 5 });
   });
+});
+
+test('syncThread polls only new messages and active-message deltas after its first history load', async function () {
+  const full = { id: 'active-message', created_at: '2026-12-11T10:00:00.000Z', status: 'running',
+    transcript: 'A long instruction that must not be retransmitted every poll', activity_log: [], early_ack: '' };
+  const delta = { _delta: true, id: full.id, created_at: full.created_at, status: 'running',
+    activity_log: [{ at: '2026-12-11T10:00:02.000Z', message: 'Working' }], early_ack: 'Checking the board' };
+  const urls = [];
+  const Voice = loadVoiceClient([[full], [delta]], urls);
+
+  await new Promise(function (resolve, reject) {
+    const timeout = setTimeout(function () { reject(new Error('active-message delta not observed')); }, 500);
+    const sync = Voice.syncThread({
+      onActivity: function (row) {
+        try {
+          assert.equal(row.transcript, full.transcript);
+          assert.equal(row.activity_log.length, 1);
+          assert.equal(row.early_ack, 'Checking the board');
+          clearTimeout(timeout);
+          sync.stop();
+          resolve();
+        } catch (error) { clearTimeout(timeout); sync.stop(); reject(error); }
+      }
+    }, { intervalMs: 5 });
+  });
+  assert.match(urls[0], /limit=60/);
+  assert.match(urls[1], /afterCreatedAt=/);
+  assert.match(urls[1], /activeIds=active-message/);
 });
 
 test('syncThread reports cancellation as its own terminal state', async function () {

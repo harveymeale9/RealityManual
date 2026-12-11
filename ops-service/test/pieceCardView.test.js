@@ -1,0 +1,39 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { asCardRecord, mergeCardWrite, parseThumbnailDataUrl } = require('../src/pieceCardView');
+
+test('board view omits embedded thumbnail bytes but retains card data and a versioned image URL', function () {
+  const piece = { id: 'piece-1', stage: 'to_film', title: 'A card', notesHtml: '<p>Notes</p>',
+    thumbnailDataUrl: 'data:image/png;base64,aGVsbG8=', _recordVersion: 'version-2' };
+  const card = asCardRecord(piece);
+  assert.equal(card.title, piece.title);
+  assert.equal(card.notesHtml, piece.notesHtml);
+  assert.equal(card.thumbnailDataUrl, undefined);
+  assert.equal(card.thumbnailUrl, '/api/store/pieces/piece-1/thumbnail?v=version-2');
+  assert.equal(card._summaryRecord, true);
+  assert.equal(piece.thumbnailDataUrl, 'data:image/png;base64,aGVsbG8=');
+});
+
+test('a board-card write merges with the full saved record instead of deleting hidden thumbnail data', function () {
+  const current = { id: 'piece-1', title: 'Before', thumbnailDataUrl: 'data:image/png;base64,aGVsbG8=',
+    transcript: 'full transcript', _recordVersion: 'version-2' };
+  const incoming = { id: 'piece-1', title: 'After', thumbnailUrl: '/api/store/pieces/piece-1/thumbnail?v=version-2',
+    _summaryRecord: true, _recordVersion: 'version-2' };
+  const merged = mergeCardWrite(current, incoming);
+  assert.equal(merged.title, 'After');
+  assert.equal(merged.thumbnailDataUrl, current.thumbnailDataUrl);
+  assert.equal(merged.transcript, current.transcript);
+  assert.equal(merged.thumbnailUrl, undefined);
+  assert.equal(merged._summaryRecord, undefined);
+  assert.equal(merged._recordVersion, current._recordVersion);
+});
+
+test('thumbnail data URLs accept supported raster images only and enforce a size cap', function () {
+  assert.equal(parseThumbnailDataUrl('data:image/svg+xml;base64,PHN2Zz4='), null);
+  assert.equal(parseThumbnailDataUrl('data:image/png;base64,%%%'), null);
+  assert.equal(parseThumbnailDataUrl('data:image/png;base64,aGVsbG8=').mimeType, 'image/png');
+  const tooLarge = Buffer.alloc(2 * 1024 * 1024 + 1).toString('base64');
+  assert.equal(parseThumbnailDataUrl('data:image/jpeg;base64,' + tooLarge), null);
+});
