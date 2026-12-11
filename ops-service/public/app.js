@@ -2671,6 +2671,25 @@
     catch (error) { return {}; }
   }
 
+  function readPieceRecovery() {
+    try { return JSON.parse(localStorage.getItem(PIECE_RECOVERY_KEY) || '{}') || {}; }
+    catch (error) { return {}; }
+  }
+
+  function latestProtectedPieceDraft(id) {
+    var candidates = [];
+    var working = readPieceDrafts()[id];
+    if (working && working.piece) candidates.push(working);
+    var archived = readPieceRecovery()[id] || [];
+    archived.forEach(function (entry) { if (entry && entry.piece) candidates.push(entry); });
+    candidates.sort(function (a, b) {
+      var aTime = parseInt(String(a.revision || '').split('-')[0], 10) || 0;
+      var bTime = parseInt(String(b.revision || '').split('-')[0], 10) || 0;
+      return bTime - aTime;
+    });
+    return candidates[0] || null;
+  }
+
   function writePieceDrafts(drafts) {
     try { localStorage.setItem(PIECE_DRAFTS_KEY, JSON.stringify(drafts)); return true; }
     catch (error) { return false; }
@@ -2757,6 +2776,8 @@
       conflictSaveButton.textContent = 'Save my edits on latest card';
       conflictSaveButton.addEventListener('click', saveCurrentConflictDraft);
     }
+    conflictSaveButton.textContent = offerReapply === 'recovered'
+      ? 'Restore protected text onto latest card' : 'Save my edits on latest card';
     conflictSaveButton.hidden = !offerReapply;
     toast.appendChild(conflictSaveButton);
     toast.classList.add('show');
@@ -2773,11 +2794,27 @@
     Store.get('pieces', conflict.id).then(function (latest) {
       if (!latest) throw new Error('Could not load the latest card version. Your recovery copy is still kept.');
       var formValues = activeId === conflict.id ? currentFormValues() : {};
-      var rebased = Store.rebasePieceDraft(conflict.base, conflict.body, latest, formValues);
+      var rebased;
+      if (conflict.recoveredPiece) {
+        rebased = latest;
+        ['title', 'notesHtml'].forEach(function (key) {
+          if (Object.prototype.hasOwnProperty.call(conflict.recoveredPiece, key)) {
+            rebased[key] = conflict.recoveredPiece[key];
+          }
+          if (conflict.openFormBase && Object.prototype.hasOwnProperty.call(formValues, key) &&
+              JSON.stringify(formValues[key]) !== JSON.stringify(conflict.openFormBase[key])) {
+            rebased[key] = formValues[key];
+          }
+        });
+        fieldTitle.value = rebased.title || '';
+        fieldNotes.innerHTML = rebased.notesHtml || '';
+      } else {
+        rebased = Store.rebasePieceDraft(conflict.base, conflict.body, latest, formValues);
+      }
       if (!rebased) throw new Error('Could not safely prepare your edits. Your recovery copy is still kept.');
       rebased.updatedAt = nowIso();
       pieces[conflict.id] = rebased;
-      var snapshot = Object.assign({}, rebased, formValues, { updatedAt: rebased.updatedAt });
+      var snapshot = Object.assign({}, rebased, conflict.recoveredPiece ? {} : formValues, { updatedAt: rebased.updatedAt });
       var revision = storePieceDraftSnapshot(snapshot);
       protectPieceDraft(conflict.id, { revision: revision, piece: snapshot });
       return Store.put('pieces', rebased).then(function (saved) {
@@ -2799,9 +2836,29 @@
     }).finally(function () {
       if (!conflictSaveButton) return;
       conflictSaveButton.disabled = false;
-      conflictSaveButton.textContent = 'Save my edits on latest card';
+      conflictSaveButton.textContent = activeConflictDraft && activeConflictDraft.recoveredPiece
+        ? 'Restore protected text onto latest card' : 'Save my edits on latest card';
       conflictSaveButton.hidden = !activeConflictDraft;
     });
+  }
+
+  function maybeOfferProtectedTextDraft(piece) {
+    if (!piece || !piece.id) return;
+    var draft = latestProtectedPieceDraft(piece.id);
+    if (!draft || !draft.piece) return;
+    var savedPiece = draft.piece;
+    var titleDiffers = Object.prototype.hasOwnProperty.call(savedPiece, 'title') &&
+      JSON.stringify(savedPiece.title || '') !== JSON.stringify(piece.title || '');
+    var notesDiffer = Object.prototype.hasOwnProperty.call(savedPiece, 'notesHtml') &&
+      JSON.stringify(savedPiece.notesHtml || '') !== JSON.stringify(piece.notesHtml || '');
+    if (!titleDiffers && !notesDiffer) return;
+    activeConflictDraft = {
+      id: piece.id,
+      recoveredPiece: savedPiece,
+      recoveryRevision: draft.revision,
+      openFormBase: currentFormValues()
+    };
+    showPieceConflict('A protected text draft for this card differs from the saved version. Restore its title and notes onto the latest card? Other fields will be preserved.', true, 'recovered');
   }
 
   window.addEventListener('rm-store-conflict', function (event) {
@@ -3887,6 +3944,7 @@
         else if (hasTitle) focusEndInput(fieldTitle);
         else fieldTitle.focus();
       }, 200);
+      maybeOfferProtectedTextDraft(p);
     });
   }
 

@@ -69,5 +69,23 @@ test('a genuine same-field conflict can explicitly reapply the visible draft wit
   assert.equal(piece.notesHtml, "<p>Harvey's complete visible draft</p>");
   assert.equal(piece.stage, 'uploaded');
   assert.equal(piece.contentType, 'longform');
+
+  await page.evaluate(function () {
+    localStorage.setItem('rm-content-piece-recovery-v1', JSON.stringify({
+      'synthetic-conflict-card': [{ revision: (Date.now() + 10000) + '-protected', piece: {
+        id: 'synthetic-conflict-card', title: 'Recovered title', notesHtml: '<p>Recovered protected notes</p>'
+      } }]
+    }));
+  });
+  await page.reload();
+  await page.locator('.card[data-id="synthetic-conflict-card"]').waitFor({ state: 'visible' });
+  await page.locator('.card[data-id="synthetic-conflict-card"]').click();
+  await page.locator('#pieceModal[aria-hidden="false"]').waitFor();
+  await page.getByRole('button', { name: 'Restore protected text onto latest card' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Restore protected text onto latest card' }).click();
+  await page.waitForFunction(() => document.querySelector('#saveFlag')?.textContent === 'Saved');
+  assert.equal(piece.title, 'Recovered title');
+  assert.equal(piece.notesHtml, '<p>Recovered protected notes</p>');
+  assert.equal(piece.stage, 'uploaded');
   assert.deepEqual(errors, []);
 });
