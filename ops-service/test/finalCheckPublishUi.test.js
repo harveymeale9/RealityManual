@@ -26,14 +26,19 @@ test('Final Check exposes one publishing-queue action and no visibility selector
   assert.doesNotMatch(source, /privacyStatus:\s*privacyStatus/);
 });
 
-test('Final Check waits for the 720p copy rather than preloading the 4K publish master', function () {
+test('Final Check waits for a deliberate Play click before fetching the 720p review', function () {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   const card = source.slice(source.indexOf('function finalCheckCardHtml('), source.indexOf('// Platforms that have a real backend publish integration.'));
   assert.doesNotMatch(card, /src="\/api\/files\/videos\/.*-final/);
-  assert.match(card, /preload="metadata"/);
+  assert.match(card, /preload="none"/);
   assert.doesNotMatch(card, /preload="auto"/);
   assert.match(source, /final-review-status/);
-  assert.match(source, /-final-review/);
+  assert.match(source, /v\.dataset\.reviewSrc = reviewSrc/);
+  assert.match(source, /if \(v\.getAttribute\('src'\) !== reviewSrc \|\| v\.error\)/);
+  assert.match(source, /Loading preview…/);
+  assert.match(source, /Buffering preview…/);
+  assert.match(source, /Preparing ' \+ reviewQualityLabel \+ ' review/);
+  assert.match(source, /Preview did not start\. Tap Play to try again\./);
 });
 
 test('Production thumbnail cleanup checkbox persists a request without changing video captions', function () {

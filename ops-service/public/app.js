@@ -4558,11 +4558,11 @@
     return '' +
       '<div class="final-check-card" data-id="' + id + '">' +
         '<div class="fc-video-wrap' + (piece.videoIsVertical ? ' is-vertical' : '') + '">' +
-          // Final Check cards can contain long 480p files. `auto` caused the
-          // browser to download the whole review while the owner was still
-          // loading the board, competing with Project Manager/API traffic on
-          // slow connections. Fetch faststart metadata until Play is pressed.
-          '<video class="fc-video" data-id="' + id + '" playsinline preload="metadata"' +
+          // Do not even attach the review URL until the owner presses Play.
+          // preload=metadata plus video.load() still caused a multi-megabyte
+          // range request on board render, competing with the board/API on a
+          // slow connection.
+          '<video class="fc-video" data-id="' + id + '" playsinline preload="none"' +
             (piece.thumbnailDataUrl ? ' poster="' + piece.thumbnailDataUrl + '"' : '') +
             '></video>' +
           '<div class="fc-video-overlay">' +
@@ -4919,6 +4919,8 @@
       var reviewStatus = controls && controls.querySelector('.fc-review-status');
       var reviewRetry = controls && controls.querySelector('.fc-review-retry');
       var reviewId = v.dataset.id;
+      var reviewSrc = '';
+      var reviewQualityLabel = '';
       if (playButton) playButton.disabled = true;
       function loadReviewCopy() {
         if (!document.body.contains(wrap)) return;
@@ -4927,15 +4929,15 @@
           return response.json();
         }).then(function (result) {
           if (!document.body.contains(wrap)) return;
-          var reviewLabel = result.height === 480 ? '480p' : '720p';
+          reviewQualityLabel = result.height === 480 ? '480p' : '720p';
           if (result.status === 'ready') {
-            v.src = '/api/files/videos/' + encodeURIComponent(reviewId) + '-final-review?v=' + encodeURIComponent(result.version || 'ready');
-            v.load();
+            reviewSrc = '/api/files/videos/' + encodeURIComponent(reviewId) + '-final-review?v=' + encodeURIComponent(result.version || 'ready');
+            v.dataset.reviewSrc = reviewSrc;
             if (playButton) playButton.disabled = false;
-            if (reviewStatus) reviewStatus.textContent = reviewLabel + ' review · published audio';
+            if (reviewStatus) reviewStatus.textContent = reviewQualityLabel + ' review ready · click to play';
             if (reviewRetry) reviewRetry.hidden = true;
           } else if (result.status === 'preparing') {
-            if (reviewStatus) reviewStatus.textContent = 'Preparing ' + reviewLabel + ' review…';
+            if (reviewStatus) reviewStatus.textContent = 'Preparing ' + reviewQualityLabel + ' review…';
             setTimeout(loadReviewCopy, 3000);
           } else {
             if (reviewStatus) reviewStatus.textContent = result.message || 'Review copy unavailable.';
@@ -4969,6 +4971,24 @@
           playButton.setAttribute('aria-label', v.paused ? 'Play video' : 'Pause video');
         }
       }
+      function playReview() {
+        if (!reviewSrc) {
+          if (reviewStatus) reviewStatus.textContent = 'Review copy is still preparing…';
+          return;
+        }
+        if (v.getAttribute('src') !== reviewSrc || v.error) {
+          v.src = reviewSrc;
+          v.load();
+        }
+        if (reviewStatus) reviewStatus.textContent = 'Loading preview…';
+        var playback = v.play();
+        if (playback && typeof playback.catch === 'function') playback.catch(function (error) {
+          if (!document.body.contains(wrap)) return;
+          if (reviewStatus) reviewStatus.textContent = error && error.name === 'NotSupportedError'
+            ? 'This browser could not play the preview.'
+            : 'Preview did not start. Tap Play to try again.';
+        });
+      }
       function syncTime() {
         var duration = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
         if (seek) {
@@ -4978,10 +4998,10 @@
         if (time) time.textContent = formatTime(v.currentTime) + ' / ' + formatTime(duration);
       }
       v.addEventListener('click', function () {
-        if (v.paused) v.play().catch(function () {}); else v.pause();
+        if (v.paused) playReview(); else v.pause();
       });
       if (playButton) playButton.addEventListener('click', function () {
-        if (v.paused) v.play().catch(function () {}); else v.pause();
+        if (v.paused) playReview(); else v.pause();
       });
       if (seek) {
         seek.addEventListener('input', function () {
@@ -4993,12 +5013,27 @@
       }
       v.addEventListener('play', syncPlayState);
       v.addEventListener('pause', syncPlayState);
+      v.addEventListener('waiting', function () {
+        if (!v.paused && reviewStatus) reviewStatus.textContent = 'Buffering preview…';
+      });
+      v.addEventListener('stalled', function () {
+        if (!v.paused && reviewStatus) reviewStatus.textContent = 'Connection is slow · waiting for video…';
+      });
+      v.addEventListener('playing', function () {
+        if (reviewStatus) reviewStatus.textContent = 'Playing ' + (reviewQualityLabel || 'video') + ' review · published audio';
+      });
+      v.addEventListener('error', function () {
+        if (reviewStatus) reviewStatus.textContent = v.error && v.error.code === 4
+          ? 'This browser could not play the preview.'
+          : 'Preview failed to load. Tap Play to retry.';
+      });
       v.addEventListener('loadedmetadata', syncTime);
       v.addEventListener('durationchange', syncTime);
       v.addEventListener('timeupdate', syncTime);
       v.addEventListener('seeked', syncTime);
-      // Start preparing the small copy when Content Ops renders, even when
-      // this column is offscreen. Never preload the 4K publish file here.
+      // Check readiness while the board is open, but do not attach or fetch
+      // the review file until a deliberate Play click. Never preload the
+      // 4K publish file here.
       loadReviewCopy();
       syncPlayState();
       syncTime();

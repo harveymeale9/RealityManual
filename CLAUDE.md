@@ -25414,3 +25414,30 @@ The render path now enables FFmpeg's bounded reconnect-on-network-error behavior
 ## EU customs and dispatch monitor (2026-12-10 09:00 UTC)
 
 Mailbox sync at 09:02 UTC succeeded. The EU customs thread for ticket `52105464987` still had no human supplier reply; only automated acknowledgements were present. Read-only BookVault GETs for the seven outstanding EU PodRefs showed `3074628` Active/Printed and `3104432`, `3106762`, `3115934`, `3118054`, `3125394`, `3125780` Active/Batched. All seven remain undispatched, `CriticalError=false`, and have no order messages or tracking numbers. Recorded deadline dates for `3074628`, `3104432`, and `3106762` have passed; these are not delivery guarantees. Two orders use World Post International Untracked, so carrier scans may never be available. No supplier/customer email, customs or fee setting, order, payment, or shipping state was changed. Harvey's instruction not to email the supplier again unless they reply remains in force. A durable read-only continuation for Friday 11 December 09:00 UTC is accepted as monitor `47c62860-7936-4149-b4ff-c331de728498`; it should keep scheduling next-business-day checks while any order remains unresolved or in transit, without changing orders or contacting anyone.
+
+## Final Check preview waits for Play and reports playback state (2026-12-11)
+
+Harvey reported that clicking the 5 Paths Final Check preview appeared to do
+nothing. The review copy existed and was ready. A real signed-in Chromium test
+on desktop and mobile showed that the player itself can play the actual video,
+but nginx had recorded 4 MiB review ranges taking up to 280 seconds to reach a
+browser while the upstream read took under 0.2 seconds. The prior
+`preload=\"metadata\"` change had not stopped eager media transfer: once the
+status check returned ready, `loadReviewCopy()` assigned `src` and called
+`video.load()` for every card. The same slow delivery path made playback wait
+without meaningful feedback, and rejected `play()` promises were silently
+ignored.
+
+Final Check now checks review readiness without attaching the media URL. The
+video uses `preload=\"none\"`; only a deliberate click assigns the review URL
+and starts playback. The status line now reports loading, buffering, stalled
+connection, play failure, or active playback, and a failed start can be retried
+with Play. On authenticated Chromium at desktop and mobile sizes, no review
+range request occurred before the click; after clicking, the actual review
+returned HTTP 206, playback advanced about six seconds, and there were no page
+errors. The asset URL was versioned. The focused UI test passes 10/10. This is
+a static frontend change only: it does not alter or re-encode the final media,
+Production/Final Check records, or publishing state. Severe slow-path network
+delivery can still delay playback after the user presses Play; this change
+prevents that transfer from competing with Kanban before then and makes the
+delay visible.
