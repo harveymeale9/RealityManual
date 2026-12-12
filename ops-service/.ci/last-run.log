@@ -8,22 +8,22 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   28574b9..4febfcb  main       -> origin/main
+   4febfcb..e7ea4e6  main       -> origin/main
 + git merge --ff-only origin/main
-Updating 28574b9..4febfcb
+Updating 4febfcb..e7ea4e6
 Fast-forward
- CLAUDE.md                                         |  53 +++++++
- ops-service/.ci/last-run.log                      | 163 +++-------------------
- ops-service/public/app.js                         |  68 +++++++--
+ CLAUDE.md                                         |   9 ++
+ ops-service/.ci/last-run.log                      | 166 ++++++++++++++++++++--
+ ops-service/public/app.js                         |  22 ++-
  ops-service/public/index.html                     |   4 +-
- ops-service/public/lib/store.js                   |  18 ++-
- ops-service/server.js                             |  11 +-
- ops-service/src/pieceCardView.js                  |  10 +-
- ops-service/test/pieceCardSummary.browser.test.js |  10 +-
- ops-service/test/pieceCardView.test.js            |  14 +-
- 9 files changed, 186 insertions(+), 165 deletions(-)
+ ops-service/public/lib/store.js                   |   2 +-
+ ops-service/server.js                             |   2 +
+ ops-service/src/pieceCardView.js                  |   7 +-
+ ops-service/test/pieceCardSummary.browser.test.js |  37 +++++
+ ops-service/test/pieceCardView.test.js            |   9 +-
+ 9 files changed, 232 insertions(+), 26 deletions(-)
 ++ git rev-parse HEAD
-+ NEW_HEAD=4febfcb98bc6e8b5947f554773d795a648eec076
++ NEW_HEAD=e7ea4e616342a1d8733bf175c955aff9af145a72
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -32,11 +32,11 @@ Already up to date.
 + chown -R 1000:1000 /srv/realitymanual-repo
 + LAST_BUILD_FILE=/root/ops-service-data/last-image-commit.txt
 ++ cat /root/ops-service-data/last-image-commit.txt
-+ LAST_BUILD_COMMIT=1c364d693a23c89d22c7c70e35b09590e518b61a
++ LAST_BUILD_COMMIT=4febfcb98bc6e8b5947f554773d795a648eec076
 + NEEDS_REBUILD=1
-+ '[' -n 1c364d693a23c89d22c7c70e35b09590e518b61a ']'
-+ git cat-file -e '1c364d693a23c89d22c7c70e35b09590e518b61a^{commit}'
-++ git diff --name-only 1c364d693a23c89d22c7c70e35b09590e518b61a 4febfcb98bc6e8b5947f554773d795a648eec076 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
++ '[' -n 4febfcb98bc6e8b5947f554773d795a648eec076 ']'
++ git cat-file -e '4febfcb98bc6e8b5947f554773d795a648eec076^{commit}'
+++ git diff --name-only 4febfcb98bc6e8b5947f554773d795a648eec076 e7ea4e616342a1d8733bf175c955aff9af145a72 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
 + '[' -z 'ops-service/server.js
 ops-service/src/pieceCardView.js' ']'
 + '[' 0 = 1 ']'
@@ -97,26 +97,23 @@ ops-service/src/pieceCardView.js' ']'
 #0 building with "default" instance using docker driver
 
 #1 [internal] load build definition from Dockerfile
-#1 transferring dockerfile: 2.04kB 0.0s done
-#1 DONE 0.1s
+#1 transferring dockerfile: 2.04kB done
+#1 DONE 0.0s
 
 #2 [internal] load metadata for docker.io/library/node:22-slim
-#2 DONE 0.4s
+#2 DONE 0.2s
 
 #3 [internal] load .dockerignore
 #3 transferring context: 136B done
 #3 DONE 0.0s
 
-#4 [internal] load build context
+#4 [ 1/10] FROM docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+#4 resolve docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 0.0s done
 #4 DONE 0.0s
 
-#5 [ 1/10] FROM docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
-#5 resolve docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 0.0s done
-#5 DONE 0.1s
-
-#4 [internal] load build context
-#4 transferring context: 1.13MB 0.1s done
-#4 DONE 0.1s
+#5 [internal] load build context
+#5 transferring context: 866.38kB 0.0s done
+#5 DONE 0.0s
 
 #6 [ 2/10] RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip make g++ git ca-certificates openssh-client ffmpeg     && update-ca-certificates     && python3 -m pip install --break-system-packages --no-cache-dir yt-dlp==2026.8.19     && rm -rf /var/lib/apt/lists/*
 #6 CACHED
@@ -131,47 +128,47 @@ ops-service/src/pieceCardView.js' ']'
 #9 CACHED
 
 #10 [ 6/10] COPY server.js ./
-#10 DONE 0.1s
+#10 DONE 0.0s
 
 #11 [ 7/10] COPY src ./src
-#11 DONE 0.1s
+#11 DONE 0.0s
 
 #12 [ 8/10] COPY public ./public
-#12 DONE 0.7s
+#12 DONE 0.1s
 
 #13 [ 9/10] RUN mkdir -p /data /repo /home/node/.ssh && chown -R node:node /app /data /repo /home/node/.ssh && chmod 700 /home/node/.ssh
-#13 DONE 21.4s
+#13 DONE 9.4s
 
 #14 [10/10] RUN printf 'Host host.docker.internal\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n' > /home/node/.ssh/config     && chown node:node /home/node/.ssh/config && chmod 600 /home/node/.ssh/config
 #14 DONE 0.2s
 
 #15 exporting to image
 #15 exporting layers
-#15 exporting layers 4.2s done
-#15 exporting manifest sha256:aa598ea65cbbc3b423d7245e73b26136839a1e0c8f72eb639c73d3e7e97e3770 0.0s done
-#15 exporting config sha256:7e0e6edf8c8720672c3c2c108e851a43b4d835ac2932a13a2bd3053c14259ce3 0.0s done
-#15 exporting attestation manifest sha256:0e3f1e7e60ea16ba60cc835b5640e6ebb5fe01b7b7d506e8ac0cf9edd4967053 0.0s done
-#15 exporting manifest list sha256:f91abf338639e3e1242e41d20c3baceb96de6b83110ad3ca1ca91e6569891262 0.0s done
+#15 exporting layers 2.3s done
+#15 exporting manifest sha256:b90dff75ba2eef64ba7cc60b3d16dabc47ad77ca0d1b3ec5c0590df21fc3d2df 0.0s done
+#15 exporting config sha256:a8621689071af4f53ba99c03d95e4c2f79d0c54a59e3c5455c389911d3e835db 0.0s done
+#15 exporting attestation manifest sha256:e951693aac865cb22938f2ea946ec8b2cc498f081db2d218dd9de665084ac40e 0.0s done
+#15 exporting manifest list sha256:ef270e5363305a63e9c8d37322e23483c1b6299a2ff309a395dda36ba88934c1 0.0s done
 #15 naming to docker.io/library/rm-ops-service:latest done
 #15 unpacking to docker.io/library/rm-ops-service:latest
 #15 unpacking to docker.io/library/rm-ops-service:latest 1.9s done
-#15 DONE 6.3s
+#15 DONE 4.3s
 + docker stop rm-ops-service
 rm-ops-service
 + docker rm rm-ops-service
 rm-ops-service
 + docker run -d --name rm-ops-service --restart unless-stopped -p 127.0.0.1:4001:4001 --add-host=host.docker.internal:host-gateway -v /root/ops-service-data:/data -v /root/realitymanual-backend-data:/store-data:ro -v /srv/realitymanual-repo:/repo -v /root/pm-ssh-key/pm_host_access:/home/node/.ssh/id_ed25519:ro --env-file /root/realitymanual-repo/ops-service/.env rm-ops-service
-fe56883ee278d6bbf7167e4817e5557e81a24bd20e78c8656b12f15af449906e
-+ echo 4febfcb98bc6e8b5947f554773d795a648eec076
+0160ce1da012281e6e806eea3d90cb6b28265c8f294aa05f01f4eebb18bb0310
++ echo e7ea4e616342a1d8733bf175c955aff9af145a72
 ++ git -C /root/realitymanual-repo rev-parse --short HEAD
-+ echo 'rm-ops-service redeployed at 4febfcb'
-rm-ops-service redeployed at 4febfcb
++ echo 'rm-ops-service redeployed at e7ea4e6'
+rm-ops-service redeployed at e7ea4e6
 + docker image prune -f
 Deleted Images:
-untagged: sha256:7a18866e8bc09395abbcd8d8fe1af832386a41d8ab734e965181fa23be366efc
-deleted: sha256:7a18866e8bc09395abbcd8d8fe1af832386a41d8ab734e965181fa23be366efc
-deleted: sha256:bb75c3b9b1c05233e431b2f9cb3deca9f211d7815b81dc28997d74e44bd72199
-deleted: sha256:aeff5b32a99cc2ca6d9906b66dd6968edc3514d607a50b21c3c366456c356b9e
+untagged: sha256:baa1d36f5eb7c46ce70835c77a966de1809376e53cf1e5657f2f7175d33a5b8d
+deleted: sha256:baa1d36f5eb7c46ce70835c77a966de1809376e53cf1e5657f2f7175d33a5b8d
+deleted: sha256:fa4d7f8ae2f5838b6b5579ab413afd3c5fabaad72a2d7303488a0a5f9cad2363
+deleted: sha256:3efc0b6651de3d28fc656554154163b15b5ad59b875c785a114fe33021095976
 
 Total reclaimed space: 15.67kB
 + docker builder prune -f --max-used-space 8GB
