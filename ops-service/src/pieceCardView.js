@@ -3,6 +3,10 @@
 function asCardRecord(piece) {
   const card = Object.assign({}, piece, { _summaryRecord: true });
   delete card.thumbnailDataUrl;
+  // Neither field appears on a board card. Fetch the full record only when
+  // its editor is opened (or the user explicitly searches card body text).
+  delete card.notesHtml;
+  delete card.transcript;
   if (piece.thumbnailDataUrl) {
     card.thumbnailUrl = '/api/store/pieces/' + encodeURIComponent(piece.id) +
       '/thumbnail?v=' + encodeURIComponent(piece._recordVersion || '');
@@ -10,6 +14,10 @@ function asCardRecord(piece) {
     delete card.thumbnailUrl;
   }
   return card;
+}
+
+function isPriorityCard(piece) {
+  return ['in_production', 'final_check', 'publishing_queue', 'scheduled', 'in_editor'].includes(piece.stage);
 }
 
 function asQuickAddRecord(piece) {
@@ -32,4 +40,4 @@ function parseThumbnailDataUrl(value) {
   return { mimeType: match[1] === 'image/jpg' ? 'image/jpeg' : match[1], data: data };
 }
 
-module.exports = { asCardRecord, asQuickAddRecord, mergeCardWrite, parseThumbnailDataUrl };
+module.exports = { asCardRecord, asQuickAddRecord, isPriorityCard, mergeCardWrite, parseThumbnailDataUrl };

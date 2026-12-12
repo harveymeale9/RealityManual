@@ -2203,6 +2203,15 @@ app.get('/api/store/:storeName', function (req, res) {
   let records = rows.map(function (r) { return req.params.storeName === 'pieces' ? recordConcurrency.decodeRow(r) : JSON.parse(r.data); });
   if (req.params.storeName === 'pieces' && req.query.view === 'quick-add') {
     records = records.map(pieceCardView.asQuickAddRecord);
+  } else if (req.params.storeName === 'pieces' && req.query.view === 'search') {
+    const query = String(req.query.q || '').trim().toLowerCase().slice(0, 200);
+    records = query ? records.filter(function (piece) {
+      return [piece.title, piece.notesHtml, piece.transcript].some(function (value) {
+        return String(value || '').toLowerCase().includes(query);
+      });
+    }).map(function (piece) { return piece.id; }) : [];
+  } else if (req.params.storeName === 'pieces' && req.query.view === 'priority-cards') {
+    records = records.filter(pieceCardView.isPriorityCard).map(pieceCardView.asCardRecord);
   } else if (req.params.storeName === 'pieces' && req.query.view === 'cards') {
     records = records.map(pieceCardView.asCardRecord);
   }
@@ -6043,7 +6052,7 @@ app.get('/api/voice/messages', function (req, res) {
     }
     params.push(100);
     const rows = db.prepare("SELECT * FROM voice_messages WHERE notification_kind NOT IN ('superseded_mail_alert','mail_work') AND (" + conditions.join(' OR ') + ') ORDER BY created_at DESC, id DESC LIMIT ?')
-      .all.apply(null, params);
+      .all(...params);
     res.json(rows.map(function (raw) {
       const row = hydrateVoiceMessageRow(raw);
       if (activeIds.indexOf(row.id) === -1) return row;

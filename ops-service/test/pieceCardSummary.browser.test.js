@@ -27,8 +27,13 @@ test('Content Pipeline renders summary cards and loads their thumbnails separate
     const url = new URL(req.url, 'http://localhost');
     requests.push(url.pathname + url.search);
     if (url.pathname === '/api/me') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true,"role":"admin"}');
+    if (url.pathname === '/api/store/pieces' && url.searchParams.get('view') === 'priority-cards') {
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([finalCheckPiece]));
+    }
     if (url.pathname === '/api/store/pieces' && url.searchParams.get('view') === 'cards') {
-      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(pieces));
+      return setTimeout(function () {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(pieces));
+      }, 1200);
     }
     if (url.pathname === '/api/store/pieces/synthetic-light-card/thumbnail') {
       return res.writeHead(200, { 'Content-Type': 'image/png', ETag: '"synthetic-v1"' }).end(png);
@@ -52,6 +57,8 @@ test('Content Pipeline renders summary cards and loads their thumbnails separate
   page.on('console', function (message) { if (message.type() === 'error') errors.push(message.text()); });
   page.setDefaultTimeout(10000);
   await page.goto('http://127.0.0.1:' + server.address().port + '/#content-ops');
+  await page.locator('.final-check-card[data-id="synthetic-final-check-card"]').waitFor({ timeout: 900 });
+  assert.equal(await page.locator('.column-count').first().innerText(), '…');
   const card = page.locator('.card[data-id="synthetic-light-card"]');
   try { await card.waitFor({ state: 'visible' }); } catch (error) {
     throw new Error('Synthetic card did not render; requests=' + JSON.stringify(requests) + '; text=' + (await page.locator('body').innerText()).slice(0, 1000) + '; console=' + errors.join(' | '));
@@ -68,6 +75,7 @@ test('Content Pipeline renders summary cards and loads their thumbnails separate
     throw new Error('Thumbnail did not load; requests=' + JSON.stringify(requests) + '; image=' + JSON.stringify(await image.evaluate(function (el) { return { src: el.src, complete: el.complete, naturalWidth: el.naturalWidth }; })) + '; console=' + errors.join(' | '));
   }
   assert.ok(requests.some(function (request) { return request === '/api/store/pieces?view=cards'; }));
+  assert.ok(requests.some(function (request) { return request === '/api/store/pieces?view=priority-cards'; }));
   assert.ok(requests.some(function (request) { return request.startsWith('/api/store/pieces/synthetic-light-card/thumbnail?'); }));
   assert.equal(await page.locator('.final-check-card[data-id="synthetic-final-check-card"]').count(), 1);
   const speed = page.locator('.final-check-card[data-id="synthetic-final-check-card"] .fc-speed');

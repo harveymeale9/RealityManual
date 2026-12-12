@@ -25511,3 +25511,27 @@ the project unlocked with 3124 transcript words and ready source/transcript.
 The prior 4K master (3,103,620,515 bytes) and review (93,958,418 bytes)
 remain on disk; the next Editor-to-Production handoff must rebuild the final
 video after Harvey's edit. No new render, upload, schedule or publish ran.
+
+## Progressive Kanban loading and Project Manager refresh fix (2026-12-12)
+
+The board's pieces were intact, but it showed zero counts until a large
+`view=cards` response reached the browser. Nginx logs showed 26–40 second
+delivery for a 493 KB response while the app generated it in 26–42 ms.
+Production responses were larger still. Card summaries now omit full notes
+and transcript text as well as inline thumbnail bytes. On the current 259
+pieces, the card JSON fell to 339 KB (64 KB gzipped); a new priority-stage
+response for the active video stages is only 3.5 KB gzipped and renders first.
+Counts and empty slots say “loading” until the complete board arrives.
+Opening a summary card fetches its full record, while text search now asks
+the server for matching IDs rather than shipping every note and transcript
+with every board refresh. A failed board fetch shows a retry action instead
+of silently turning an API error into a false empty board. Full records
+opened/edited during the background load are preserved when that response
+arrives. No card data or stages were migrated or deleted.
+
+Separately, incremental Project Manager message refreshes repeatedly
+returned HTTP 500 (`Illegal invocation`) because a better-sqlite3 statement
+method was detached from its statement via `.all.apply(null, params)`.
+Calling `.all(...params)` retains the receiver and fixes this query path.
+Browser and unit regression tests cover the early card render and summary
+fields; the app and store script cache versions were raised.

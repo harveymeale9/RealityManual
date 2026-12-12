@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { asCardRecord, asQuickAddRecord, mergeCardWrite, parseThumbnailDataUrl } = require('../src/pieceCardView');
+const { asCardRecord, asQuickAddRecord, isPriorityCard, mergeCardWrite, parseThumbnailDataUrl } = require('../src/pieceCardView');
 
 test('quick-add view returns only fields needed for the next rough-idea card', function () {
   const piece = { id: 'piece-1', seq: 12, stage: 'ideation', order: -30, notesHtml: 'large notes',
@@ -10,16 +10,24 @@ test('quick-add view returns only fields needed for the next rough-idea card', f
   assert.deepEqual(asQuickAddRecord(piece), { id: 'piece-1', seq: 12, stage: 'ideation', order: -30 });
 });
 
-test('board view omits embedded thumbnail bytes but retains card data and a versioned image URL', function () {
+test('board view omits full text and embedded thumbnail bytes but retains a versioned image URL', function () {
   const piece = { id: 'piece-1', stage: 'to_film', title: 'A card', notesHtml: '<p>Notes</p>',
     thumbnailDataUrl: 'data:image/png;base64,aGVsbG8=', _recordVersion: 'version-2' };
   const card = asCardRecord(piece);
   assert.equal(card.title, piece.title);
-  assert.equal(card.notesHtml, piece.notesHtml);
+  assert.equal(card.notesHtml, undefined);
+  assert.equal(card.transcript, undefined);
   assert.equal(card.thumbnailDataUrl, undefined);
   assert.equal(card.thumbnailUrl, '/api/store/pieces/piece-1/thumbnail?v=version-2');
   assert.equal(card._summaryRecord, true);
   assert.equal(piece.thumbnailDataUrl, 'data:image/png;base64,aGVsbG8=');
+});
+
+test('active video stages appear in the small first response', function () {
+  assert.equal(isPriorityCard({ stage: 'final_check' }), true);
+  assert.equal(isPriorityCard({ stage: 'in_production' }), true);
+  assert.equal(isPriorityCard({ stage: 'ideation' }), false);
+  assert.equal(isPriorityCard({ stage: 'live' }), false);
 });
 
 test('a board-card write merges with the full saved record instead of deleting hidden thumbnail data', function () {

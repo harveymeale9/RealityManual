@@ -81,14 +81,26 @@ window.RMStore = (function () {
 
   function getAll(storeName, view) {
     var path = '/api/store/' + storeName + (view ? '?view=' + encodeURIComponent(view) : '');
+    var required = storeName === 'pieces' && (view === 'cards' || view === 'priority-cards');
     return apiFetch(path)
-      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (r) {
+        if (!r.ok && required) throw new Error('Could not load cards (' + r.status + ')');
+        return r.ok ? r.json() : [];
+      })
       .then(function (records) {
         if (storeName === 'pieces') records.forEach(function (record) { rememberPieceBase(record, record); });
         if (FILE_STORES.indexOf(storeName) === -1) return records;
         return Promise.all(records.map(function (rec) { return attachBlob(storeName, rec); }));
       })
-      .catch(function () { return []; });
+      .catch(function (error) { if (required) throw error; return []; });
+  }
+
+  function searchPieces(query) {
+    return apiFetch('/api/store/pieces?view=search&q=' + encodeURIComponent(query))
+      .then(function (response) {
+        if (!response.ok) throw new Error('Could not search cards');
+        return response.json();
+      });
   }
 
   // File-backed stores normally hydrate every record with its full Blob.
@@ -476,7 +488,7 @@ window.RMStore = (function () {
     captionAllowsTrackedLink: captionAllowsTrackedLink,
     stripCaptionLink: stripCaptionLink,
     renderPlatformCaption: renderPlatformCaption,
-    getAll: getAll, getAllMetadata: getAllMetadata, get: get, put: put, del: del,
+    getAll: getAll, getAllMetadata: getAllMetadata, searchPieces: searchPieces, get: get, put: put, del: del,
     genId: genId, nowIso: nowIso,
     STAGES: STAGES, TAGS: TAGS, CONTENT_TYPES: CONTENT_TYPES, PLATFORMS: PLATFORMS,
     DEFAULT_CADENCE: DEFAULT_CADENCE,

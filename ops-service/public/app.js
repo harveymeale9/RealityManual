@@ -2741,7 +2741,7 @@
       var summaryOnly = existing && existing._summaryRecord;
       var keys = Object.keys(Object.assign({}, draft.piece, existing || {})).filter(function (key) {
         return key !== 'updatedAt' && key !== '_recordVersion' && key !== '_summaryRecord' &&
-          !(summaryOnly && (key === 'thumbnailDataUrl' || key === 'thumbnailUrl'));
+          !(summaryOnly && (key === 'thumbnailDataUrl' || key === 'thumbnailUrl' || key === 'notesHtml' || key === 'transcript'));
       });
       if (existing && keys.every(function (key) {
         return JSON.stringify(draft.piece[key]) === JSON.stringify(existing[key]);
@@ -2956,14 +2956,26 @@
     if (!piecesLoadedPromise || (wantedView === 'full' && piecesLoadedView !== 'full')) {
       piecesLoadedView = wantedView;
       piecesLoadedPromise = Store.getAll('pieces', wantedView === 'cards' ? 'cards' : undefined).then(function (rows) {
+        var priorPieces = pieces;
         pieces = {};
-        rows.forEach(function (r) { pieces[r.id] = r; });
+        rows.forEach(function (r) {
+          var prior = priorPieces[r.id];
+          // A priority card can be opened and saved while the larger board
+          // response is still in flight. Never replace that newer full record
+          // with the older summary returned by the in-flight request.
+          pieces[r.id] = wantedView === 'cards' && prior && !prior._summaryRecord &&
+            (prior._recordVersion === r._recordVersion ||
+              Date.parse(prior.updatedAt || '') >= Date.parse(r.updatedAt || '')) ? prior : r;
+        });
         return recoverPieceDrafts(rows).then(function () {
           backfillMissingSeqs(rows);
           migrateThumbnailStage(rows);
           migrateUnbuiltFinalChecks(rows);
           return maybeSeedExamples();
         });
+      }).catch(function (error) {
+        piecesLoadedPromise = null;
+        throw error;
       });
     }
     return piecesLoadedPromise;
@@ -3940,6 +3952,15 @@
     disarmDelete();
     var p = pieces[id];
     if (!p) return;
+    if (p._summaryRecord) {
+      Store.get('pieces', id).then(function (full) {
+        if (activeId !== id) return;
+        if (!full) { alert('Could not load this card. Please try again.'); return; }
+        pieces[id] = full;
+        openPiece(id, closedCb);
+      });
+      return;
+    }
     modalEyebrowText.textContent = 'Editing piece';
     showModalIdBadge(p);
     populateFields(p).then(function () {
@@ -4834,13 +4855,15 @@
   // affects what render() outputs, never the underlying piece data).
   var activeTypeFilter = '';
   var activeSearchQuery = '';
+  var searchMatchedIds = null;
+  var searchRequestNumber = 0;
+  var searchTimer = null;
+  var cardsFullyLoaded = false;
 
   function pieceMatchesSearch(piece, query) {
     if (!query) return true;
-    var probe = document.createElement('div');
-    probe.innerHTML = piece.notesHtml || '';
-    var haystack = ((piece.title || '') + ' ' + probe.textContent + ' ' + (piece.transcript || '')).toLowerCase();
-    return haystack.indexOf(query) !== -1;
+    if (searchMatchedIds) return !!searchMatchedIds[piece.id];
+    return String(piece.title || '').toLowerCase().indexOf(query) !== -1;
   }
 
   function render() {
@@ -4889,14 +4912,14 @@
       } else {
         cards = ids.map(function (id) { return isFinalCheck ? finalCheckCardHtml(id, pieces[id]) : cardHtml(id, pieces[id]); }).join('');
       }
-      if (!cards) cards = '<div class="empty-slot">' + (isAutoCol ? 'Nothing here yet' : 'Nothing here yet') + '</div>';
+      if (!cards) cards = '<div class="empty-slot">' + (cardsFullyLoaded ? 'Nothing here yet' : 'Loading cards…') + '</div>';
       var num = String(idx + 1).padStart(2, '0');
       return '' +
         '<div class="column' + (isAutoCol ? ' column-auto' : '') + '" data-stage="' + s.id + '">' +
           '<div class="column-head">' +
             '<span class="column-index">' + num + '</span>' +
             '<span class="column-title">' + s.label + '</span>' +
-            '<span class="column-count">' + ids.length + '</span>' +
+            '<span class="column-count">' + (cardsFullyLoaded ? ids.length : '…') + '</span>' +
             (isAutoCol ? '<span class="column-auto-note">automatic</span>' : '') +
           '</div>' +
           '<div class="column-body" data-stage="' + s.id + '">' + cards + '</div>' +
@@ -5726,6 +5749,19 @@
     activeSearchQuery = '';
     document.getElementById('opsSearch').addEventListener('input', function (e) {
       activeSearchQuery = e.target.value;
+      searchMatchedIds = null;
+      var number = ++searchRequestNumber;
+      clearTimeout(searchTimer);
+      if (activeSearchQuery.trim()) {
+        searchTimer = setTimeout(function () {
+          Store.searchPieces(activeSearchQuery.trim()).then(function (ids) {
+            if (number !== searchRequestNumber) return;
+            searchMatchedIds = {};
+            ids.forEach(function (id) { searchMatchedIds[id] = true; });
+            render();
+          }).catch(function () {});
+        }, 200);
+      }
       render();
     });
     document.getElementById('opsTypeFilter').addEventListener('change', function (e) {
@@ -5739,7 +5775,21 @@
     // changed (not just "something changed") can use this instead of the
     // plain notify above to get a real move animation for that one card.
     window.__rmOnPieceMoved = animateBoardMove;
-    ensurePiecesLoaded('cards').then(function () { render(); startContentOpsRefresh(); });
+    Store.getAll('pieces', 'priority-cards').then(function (rows) {
+      if (cardsFullyLoaded) return;
+      rows.forEach(function (piece) { pieces[piece.id] = piece; });
+      render();
+    }).catch(function () {}).finally(function () {
+      ensurePiecesLoaded('cards').then(function () {
+        cardsFullyLoaded = true;
+        render();
+        startContentOpsRefresh();
+      }).catch(function () {
+        board.innerHTML = '<div class="empty-slot">Cards could not load. <button type="button" id="retryCards">Retry</button></div>';
+        var retry = document.getElementById('retryCards');
+        if (retry) retry.addEventListener('click', function () { location.reload(); });
+      });
+    });
     // Final Check cards (see finalCheckCardHtml below) show the real
     // rendered caption inline, which needs Settings' caption templates —
     // fetched once here rather than only when Harvey happens to visit
