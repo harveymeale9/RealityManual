@@ -163,6 +163,7 @@
           <button type="button" class="pm-agent-option pm-usage-option" aria-haspopup="dialog">Usage</button>
         </div>
         <button type="button" class="pm-alert-btn v-alert-btn" id="vAlertBtn" title="Unread mailbox alerts">✉ <span class="pm-alert-badge" id="vAlertBadge" hidden></span></button>
+        <button type="button" class="link-btn" id="vHistoryBtn">Earlier</button>
       </div>
       <section class="positive-comments positive-comments--mobile" id="vPositiveComments" aria-label="Kind words from YouTube">
         <button type="button" class="positive-comments-title" data-positive-toggle aria-expanded="true" aria-controls="vPositiveCommentsBody">Kind words from YouTube <span data-positive-count></span><span class="positive-comments-toggle-label" data-positive-toggle-label>Hide</span><span class="positive-comments-toggle-chevron" aria-hidden="true">⌄</span></button>
@@ -269,6 +270,15 @@
       var usageButton = document.querySelector('.pm-usage-option');
       var alertButton = document.getElementById('vAlertBtn');
       var alertBadge = document.getElementById('vAlertBadge');
+      var historyButton = document.getElementById('vHistoryBtn');
+      var historyLimit = new URLSearchParams(window.location.search).get('pmHistory') === '60' ? 60 : 15;
+      historyButton.textContent = historyLimit === 60 ? 'Recent' : 'Earlier';
+      historyButton.addEventListener('click', function () {
+        var nextUrl = new URL(window.location.href);
+        if (historyLimit === 60) nextUrl.searchParams.delete('pmHistory');
+        else nextUrl.searchParams.set('pmHistory', '60');
+        window.location.assign(nextUrl.href);
+      });
       var selectedAgent = 'codex';
 
       function agentName() { return 'Codex'; }
@@ -759,7 +769,7 @@
             pastFirstTick = true;
             if (Date.now() - lastAlertRefresh > 10000) { lastAlertRefresh = Date.now(); refreshAlertCount(); }
           }
-        });
+        }, { limit: historyLimit });
       }
 
       // --- Type bar: always sends respond mode and can carry attachments.

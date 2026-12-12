@@ -1824,6 +1824,7 @@
               '<button type="button" class="pm-agent-option pm-usage-option" aria-haspopup="dialog">Usage</button>' +
             '</div>' +
             '<button type="button" class="pm-alert-btn" id="pmAlertBtn" title="Unread mailbox alerts">✉ Alerts <span class="pm-alert-badge" id="pmAlertBadge" hidden></span></button>' +
+            '<button type="button" class="link-btn" id="pmHistoryBtn">Earlier messages</button>' +
             '<a class="link-btn" id="pmMobileLink" href="voice-mobile.html" target="_blank" rel="noopener">Mobile view ↗</a>' +
             '<button type="button" class="pm-reset-btn" id="pmResetBtn">New conversation</button>' +
           '</div>' +
@@ -2397,6 +2398,18 @@
     // suppresses exactly (and only) the first tick's replay.
     var pastFirstTick = false;
     var lastAlertRefresh = 0;
+    // The old 60-row first paint included hundreds of KB of completed
+    // runner activity that the chat never displays. Keep the live window
+    // small; older conversation remains available on demand.
+    var historyLimit = new URLSearchParams(window.location.search).get('pmHistory') === '60' ? 60 : 15;
+    var historyBtn = document.getElementById('pmHistoryBtn');
+    historyBtn.textContent = historyLimit === 60 ? 'Recent messages' : 'Earlier messages';
+    historyBtn.addEventListener('click', function () {
+      var nextUrl = new URL(window.location.href);
+      if (historyLimit === 60) nextUrl.searchParams.delete('pmHistory');
+      else nextUrl.searchParams.set('pmHistory', '60');
+      window.location.assign(nextUrl.href);
+    });
 
     pmSync = Voice.syncThread({
       onNewMessage: function (row) { if (!isPmAlert(row.notification_kind) && !isAutomaticContinuation(row)) addMessage('user', row.transcript, row.id, row.attachments, row.reply_to_snippet); },
@@ -2464,7 +2477,7 @@
         pastFirstTick = true;
         if (Date.now() - lastAlertRefresh > 10000) { lastAlertRefresh = Date.now(); refreshAlertCount(); }
       }
-    });
+    }, { limit: historyLimit });
 
     function sendText(text, mode, opts) {
       opts = opts || {};
