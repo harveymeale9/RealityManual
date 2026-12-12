@@ -8,17 +8,18 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   a005a6b..a457903  main       -> origin/main
+   a457903..2ed8ed2  main       -> origin/main
 + git merge --ff-only origin/main
-Updating a005a6b..a457903
+Updating a457903..2ed8ed2
 Fast-forward
- ops-service/.ci/last-run.log         | 153 ++++++++++++++++++++++++++++++++---
- ops-service/public/app.js            |  15 +++-
- ops-service/public/index.html        |   2 +-
- ops-service/public/voice-mobile.html |  12 ++-
- 4 files changed, 167 insertions(+), 15 deletions(-)
+ ops-service/.ci/last-run.log          | 161 ++++------------------------------
+ ops-service/public/app.js             |  17 ++--
+ ops-service/public/index.html         |   4 +-
+ ops-service/public/lib/voiceClient.js |   3 +
+ ops-service/public/voice-mobile.html  |  16 ++--
+ 5 files changed, 42 insertions(+), 159 deletions(-)
 ++ git rev-parse HEAD
-+ NEW_HEAD=a4579038de1019151d87ae8d19d534228bb4d517
++ NEW_HEAD=2ed8ed2693497eefe81f75314f3a711898cb81df
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -31,12 +32,12 @@ Already up to date.
 + NEEDS_REBUILD=1
 + '[' -n a005a6bb121f89ae643de7b6f66f32999aa95937 ']'
 + git cat-file -e 'a005a6bb121f89ae643de7b6f66f32999aa95937^{commit}'
-++ git diff --name-only a005a6bb121f89ae643de7b6f66f32999aa95937 a4579038de1019151d87ae8d19d534228bb4d517 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
+++ git diff --name-only a005a6bb121f89ae643de7b6f66f32999aa95937 2ed8ed2693497eefe81f75314f3a711898cb81df -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
 + '[' -z '' ']'
 + NEEDS_REBUILD=0
 + '[' 0 = 1 ']'
 + '[' 0 = 0 ']'
-+ echo 'no backend changes between a005a6bb121f89ae643de7b6f66f32999aa95937 and a4579038de1019151d87ae8d19d534228bb4d517 — already live via git pull, skipping rebuild/restart'
-no backend changes between a005a6bb121f89ae643de7b6f66f32999aa95937 and a4579038de1019151d87ae8d19d534228bb4d517 — already live via git pull, skipping rebuild/restart
++ echo 'no backend changes between a005a6bb121f89ae643de7b6f66f32999aa95937 and 2ed8ed2693497eefe81f75314f3a711898cb81df — already live via git pull, skipping rebuild/restart'
+no backend changes between a005a6bb121f89ae643de7b6f66f32999aa95937 and 2ed8ed2693497eefe81f75314f3a711898cb81df — already live via git pull, skipping rebuild/restart
 + exit 0
 ssh exit code: 0
