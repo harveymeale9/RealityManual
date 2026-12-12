@@ -70,5 +70,12 @@ test('Content Pipeline renders summary cards and loads their thumbnails separate
   assert.ok(requests.some(function (request) { return request === '/api/store/pieces?view=cards'; }));
   assert.ok(requests.some(function (request) { return request.startsWith('/api/store/pieces/synthetic-light-card/thumbnail?'); }));
   assert.equal(await page.locator('.final-check-card[data-id="synthetic-final-check-card"]').count(), 1);
+  const speed = page.locator('.final-check-card[data-id="synthetic-final-check-card"] .fc-speed');
+  assert.equal(await speed.inputValue(), '1');
+  await speed.selectOption('1.5');
+  assert.equal(await page.locator('.final-check-card[data-id="synthetic-final-check-card"] video').evaluate(function (video) { return video.playbackRate; }), 1.5);
+  await page.reload();
+  await page.locator('.final-check-card[data-id="synthetic-final-check-card"] .fc-speed').waitFor();
+  assert.equal(await page.locator('.final-check-card[data-id="synthetic-final-check-card"] .fc-speed').inputValue(), '1.5');
   assert.deepEqual(errors, []);
 });

@@ -4706,6 +4706,10 @@
           '<button type="button" class="fc-play-toggle" aria-label="Play video">Play</button>' +
           '<input class="fc-seek" type="range" min="0" max="1000" value="0" disabled aria-label="Seek through video" />' +
           '<span class="fc-video-time">0:00 / 0:00</span>' +
+          '<label class="fc-speed-control">Speed <select class="fc-speed" aria-label="Playback speed">' +
+            '<option value="1">1×</option><option value="1.25">1.25×</option>' +
+            '<option value="1.5">1.5×</option><option value="2">2×</option>' +
+          '</select></label>' +
           '<span class="fc-review-status" aria-live="polite">Preparing review…</span>' +
           '<button type="button" class="fc-review-retry" hidden>Retry review copy</button>' +
         '</div>' +
@@ -5077,11 +5081,25 @@
       var playButton = controls && controls.querySelector('.fc-play-toggle');
       var seek = controls && controls.querySelector('.fc-seek');
       var time = controls && controls.querySelector('.fc-video-time');
+      var speed = controls && controls.querySelector('.fc-speed');
       var reviewStatus = controls && controls.querySelector('.fc-review-status');
       var reviewRetry = controls && controls.querySelector('.fc-review-retry');
       var reviewId = v.dataset.id;
       var reviewSrc = '';
       var reviewQualityLabel = '';
+      if (speed) {
+        var savedSpeed = 1;
+        try { savedSpeed = Number(localStorage.getItem('rmFinalCheckPlaybackSpeed')) || 1; } catch (e) {}
+        if ([1, 1.25, 1.5, 2].indexOf(savedSpeed) === -1) savedSpeed = 1;
+        speed.value = String(savedSpeed);
+        v.playbackRate = savedSpeed;
+        speed.addEventListener('change', function () {
+          var rate = Number(speed.value);
+          if ([1, 1.25, 1.5, 2].indexOf(rate) === -1) return;
+          v.playbackRate = rate;
+          try { localStorage.setItem('rmFinalCheckPlaybackSpeed', String(rate)); } catch (e) {}
+        });
+      }
       if (playButton) playButton.disabled = true;
       function loadReviewCopy() {
         if (!document.body.contains(wrap)) return;
@@ -5142,6 +5160,7 @@
           v.src = reviewSrc;
           v.load();
         }
+        if (speed) v.playbackRate = Number(speed.value) || 1;
         if (reviewStatus) reviewStatus.textContent = 'Loading preview…';
         var playback = v.play();
         if (playback && typeof playback.catch === 'function') playback.catch(function (error) {
