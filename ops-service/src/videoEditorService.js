@@ -2484,6 +2484,10 @@ function setup(options) {
     options = options || {};
     const masterOutputPath = options.masterOutputPath ? path.resolve(String(options.masterOutputPath)) : '';
     const master = !!masterOutputPath;
+    // Production masters use one FFmpeg worker to keep native-resolution
+    // renders inside this small VPS's memory budget. The slower encode is
+    // preferable to letting parallel filter/encoder workers exhaust RAM.
+    const ffmpegThreads = master && options.safeMemoryMode === true ? 1 : EDITOR_FFMPEG_THREADS;
     const openingPrerollSeconds = master && options.omitOpeningPreroll === true ? 0 : OPENING_PREROLL_SECONDS;
     const renderSourcePath = options.sourceOverrideUrl ||
       (options.sourceOverridePath ? path.resolve(String(options.sourceOverridePath)) : sourcePath(id));
@@ -2724,7 +2728,7 @@ function setup(options) {
         if (!audioCrossfadeSeconds) filters.push('[' + finalAudioLabel + ']atempo=' + playbackSpeed.toFixed(6) + '[speda]');
       }
       let lastReportedProgress = -1;
-      const ffmpegInputs = ['-hide_banner', '-loglevel', 'error', '-y', '-filter_complex_threads', String(EDITOR_FFMPEG_THREADS), '-autorotate', '1'];
+      const ffmpegInputs = ['-hide_banner', '-loglevel', 'error', '-y', '-filter_complex_threads', String(ffmpegThreads), '-autorotate', '1'];
       if (sourceSeekSeconds > 0) ffmpegInputs.push('-ss', sourceSeekSeconds.toFixed(3));
       ffmpegInputs.push.apply(ffmpegInputs, httpInputRecoveryOptions(renderSourcePath));
       ffmpegInputs.push('-i', renderSourcePath);
@@ -2746,7 +2750,7 @@ function setup(options) {
         '-preset', master ? 'veryfast' : 'ultrafast', '-crf', master ? '18' : '30',
         ...(master ? ['-maxrate', masterRateCap, '-bufsize', masterBuffer] : []),
         '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', master ? '192k' : '96k',
-        '-threads', String(EDITOR_FFMPEG_THREADS),
+        '-threads', String(ffmpegThreads),
         '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', outputPath]), master ? 'production master render' : 'editor decision preview', function (encodedSeconds) {
         const percent = Math.min(99, Math.max(0, Math.floor(encodedSeconds / Math.max(0.01, expectedDuration) * 100)));
         if (percent < lastReportedProgress + 2) return;
@@ -4350,7 +4354,8 @@ function setup(options) {
           omitOutro: renderOptions.omitOutro === true,
           segmentRange: renderOptions.segmentRange,
           fastSeekSingleSegment: renderOptions.fastSeekSingleSegment === true,
-          masterRateCap: renderOptions.masterRateCap });
+          masterRateCap: renderOptions.masterRateCap,
+          safeMemoryMode: renderOptions.safeMemoryMode === true });
       }
       if (!storage || !storage.configured || typeof storage.signedGetUrl !== 'function' || typeof storage.headKey !== 'function') {
         throw new Error('The archived camera master is temporarily unavailable.');
@@ -4373,7 +4378,8 @@ function setup(options) {
           omitOutro: renderOptions.omitOutro === true,
           segmentRange: renderOptions.segmentRange,
           fastSeekSingleSegment: renderOptions.fastSeekSingleSegment === true,
-          masterRateCap: renderOptions.masterRateCap
+          masterRateCap: renderOptions.masterRateCap,
+          safeMemoryMode: renderOptions.safeMemoryMode === true
         });
       } catch (error) {
         // FFmpeg may echo its input URL on failure. Never persist an R2

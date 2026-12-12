@@ -3435,10 +3435,17 @@ app.post('/api/videos/:id/analyze', requireAuthOrReviewer, function (req, res) {
 // (Harvey picks a different audio track and sends it again) always
 // splices from the untouched original, not from a previous splice.
 const finalBuildJobs = new Map();
+const finalBuildRecovery = require('./src/finalBuildRecovery');
+let finalBuildQueue = Promise.resolve();
 function runBuildFinalVideo(id) {
   if (finalBuildJobs.has(id)) return finalBuildJobs.get(id);
-  const job = executeBuildFinalVideo(id).finally(function () { finalBuildJobs.delete(id); });
+  // A 4K Production master can use several GiB. Serialize complete jobs,
+  // including the final audio mix, so two handoffs cannot exhaust the VPS
+  // together even when different cards are submitted close together.
+  const job = finalBuildQueue.then(function () { return executeBuildFinalVideo(id); })
+    .finally(function () { finalBuildJobs.delete(id); });
   finalBuildJobs.set(id, job);
+  finalBuildQueue = job.catch(function () {});
   return job;
 }
 
@@ -3493,7 +3500,7 @@ async function executeBuildFinalVideo(id) {
         current.finalBuildProgress = Math.min(95, Math.max(0, Math.round(Number(percent) * 0.95)));
         current.updatedAt = new Date().toISOString();
         savePieceRecord(current);
-      }, { includeMusicTail: !!audioPath });
+      }, { includeMusicTail: !!audioPath, safeMemoryMode: true });
       musicDipRanges = masterResult && masterResult.musicDipRanges || [];
       videoPath = productionPicturePath;
     }
@@ -3543,6 +3550,26 @@ async function executeBuildFinalVideo(id) {
     console.error('final video build failed for ' + id + ':', e.message);
     const latest = getPieceRecord(id);
     if (!latest) return;
+    if (finalBuildRecovery.shouldRetryTransientBuild(e, latest.finalBuildAutomaticRetryCount)) {
+      latest.finalBuildAutomaticRetryCount = (Number(latest.finalBuildAutomaticRetryCount) || 0) + 1;
+      latest.finalBuildStatus = 'pending';
+      latest.finalBuildProgress = 0;
+      latest.finalBuildStep = 'automatic_retry';
+      latest.finalBuildError = '';
+      latest.updatedAt = new Date().toISOString();
+      savePieceRecord(latest);
+      console.warn('final video build hit a transient error; scheduling one automatic retry for ' + id + ':', e.message);
+      // Let the current job's finally block remove only its partial picture
+      // output and release the serialized build slot before starting again.
+      setTimeout(function () {
+        const current = getPieceRecord(id);
+        if (!current || current.stage !== 'in_production' || current.finalBuildStatus !== 'pending') return;
+        runBuildFinalVideo(id).catch(function (error) {
+          console.error('automatic transient final-build retry failed for ' + id + ':', error.message);
+        });
+      }, 3000).unref();
+      return;
+    }
     latest.finalBuildStatus = 'error';
     latest.finalBuildProgress = 0;
     latest.finalBuildStep = 'error';
@@ -3620,6 +3647,16 @@ app.post('/api/videos/:id/build-final', requireAuthOrReviewer, function (req, re
     piece.updatedAt = new Date().toISOString();
     savePieceRecord(piece);
   }
+  // A fresh user submission begins a new bounded recovery window. Any
+  // automatic restart retry still carries its count through this code path
+  // only when the server itself schedules it, never through the HTTP route.
+  piece.finalBuildAutomaticRetryCount = 0;
+  piece.finalBuildStatus = 'pending';
+  piece.finalBuildProgress = 0;
+  piece.finalBuildStep = 'queued';
+  piece.finalBuildError = '';
+  piece.updatedAt = new Date().toISOString();
+  savePieceRecord(piece);
   res.json({ ok: true, status: 'running' });
   runBuildFinalVideo(id).catch(function (e) { console.error('unhandled final-build error for ' + id + ':', e.message); });
 });
@@ -6188,6 +6225,9 @@ function recoverInflightVoiceMessages() {
 function recoverInflightVideoJobs() {
   const now = new Date().toISOString();
   let fixed = 0;
+  let autoRetry = 0;
+  let terminal = 0;
+  const finalBuildIdsToResume = [];
   stmts.getAll.all('pieces').forEach(function (row) {
     let piece;
     try { piece = JSON.parse(row.data); } catch (e) { return; }
@@ -6198,9 +6238,16 @@ function recoverInflightVideoJobs() {
       piece.analysisError = 'Service restarted while this was in progress — retry if a transcript/title match is still needed.';
       changed = true;
     }
-    if (piece.finalBuildStatus === 'pending' || piece.finalBuildStatus === 'running') {
-      piece.finalBuildStatus = 'error';
-      piece.finalBuildError = 'Service restarted while this was in progress — try "Send to final check" again.';
+    if (finalBuildRecovery.isRestartInterruption(piece)) {
+      const recovery = finalBuildRecovery.recoverInterruptedFinalBuild(piece, now);
+      if (recovery.action === 'retry') {
+        Object.assign(piece, recovery.piece);
+        finalBuildIdsToResume.push(piece.id || row.id);
+        autoRetry++;
+      } else if (recovery.action === 'error') {
+        Object.assign(piece, recovery.piece);
+        terminal++;
+      }
       changed = true;
     }
     if (piece.storageStatus === 'uploading') {
@@ -6256,11 +6303,14 @@ function recoverInflightVideoJobs() {
     }
   });
   if (fixed) {
-    console.log('video job recovery: marked ' + fixed + ' stuck piece(s) as error');
+    console.log('video job recovery: updated ' + fixed + ' interrupted piece(s); queued ' + autoRetry +
+      ' bounded final-build retry/retries, left ' + terminal + ' at the retry limit');
     fs.appendFile(WORK_LOG_PATH,
-      '- [' + now + '] SERVICE RESTARTED — recovered ' + fixed + ' stuck video analysis/build job(s), marked as error.\n',
+      '- [' + now + '] SERVICE RESTARTED — recovered ' + fixed + ' stuck video analysis/build job(s); queued ' +
+      autoRetry + ' bounded final-build retry/retries, terminal ' + terminal + '.\n',
       function () {});
   }
+  return finalBuildIdsToResume;
 }
 
 const httpServer = app.listen(PORT, function () {
@@ -6282,7 +6332,20 @@ const httpServer = app.listen(PORT, function () {
   }, 60 * 1000);
   if (facebookReplayTimer.unref) facebookReplayTimer.unref();
   recoverInflightVoiceMessages();
-  recoverInflightVideoJobs();
+  const finalBuildIdsToResume = recoverInflightVideoJobs();
+  if (finalBuildIdsToResume.length) {
+    console.log('video job recovery: scheduling bounded final-build retry for ' + finalBuildIdsToResume.length + ' piece(s)');
+    // Give health checks and the remaining startup recovery hooks a moment to
+    // settle. runBuildFinalVideo serializes the recovered work with any new
+    // submissions received after the service becomes available.
+    setTimeout(function () {
+      finalBuildIdsToResume.forEach(function (id) {
+        runBuildFinalVideo(id).catch(function (error) {
+          console.error('automatic recovered final build failed for ' + id + ':', error.message);
+        });
+      });
+    }, 5000).unref();
+  }
   advanceQueuedLongformYouTube().catch(function (error) { console.error('initial long-form advance scheduling failed:', error.message); });
   const advanceLongformTimer = setInterval(function () {
     advanceQueuedLongformYouTube().catch(function (error) { console.error('long-form advance scheduling failed:', error.message); });

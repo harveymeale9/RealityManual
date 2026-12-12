@@ -4463,7 +4463,10 @@
     var label = '';
     var detail = '';
     var percent = Math.max(0, Math.min(95, Math.round(Number(piece.finalBuildProgress) || 0)));
-    if (status === 'pending') label = 'Preparing final video…';
+    if (status === 'pending' && (piece.finalBuildStep === 'automatic_retry' || piece.finalBuildStep === 'recovery_retry')) {
+      label = 'Automatically recovering final video…';
+      detail = 'Retrying with memory-saving settings.';
+    } else if (status === 'pending') label = 'Preparing final video…';
     else if (status === 'running') {
       var steps = {
         preparing: 'Preparing source and audio…',
@@ -4480,8 +4483,8 @@
       label = '4K master rendering';
       detail = 'Moves to Final Check automatically when ready.';
     } else if (status === 'error') {
-      label = 'Final video build failed';
-      detail = 'Open Content Production to retry.';
+      label = 'Final video build needs attention';
+      detail = 'Automatic recovery could not complete this build. It remains in Production.';
     } else if (status === 'done' && piece.finalReviewStatus === 'error') {
       label = 'Final Check review copy failed';
       detail = 'Open Content Production to retry the review copy.';
@@ -5880,7 +5883,9 @@
     if (p.finalBuildStatus === 'running' || p.finalBuildStatus === 'pending') {
       var building = document.createElement('div');
       building.className = 'upload-row-status';
-      building.textContent = 'Rendering full-resolution final video' +
+      building.textContent = (p.finalBuildStep === 'automatic_retry' || p.finalBuildStep === 'recovery_retry'
+        ? 'Automatically recovering final video with memory-saving settings'
+        : 'Rendering full-resolution final video') +
         (Number(p.finalBuildProgress) > 0 ? ' · ' + Math.round(Number(p.finalBuildProgress)) + '%' : '') + '…';
       titleId.appendChild(building);
     } else if (isWaitingForMerged4kMaster(p)) {
@@ -5891,7 +5896,7 @@
     } else if (p.finalBuildStatus === 'error') {
       var buildErr = document.createElement('div');
       buildErr.className = 'upload-row-status upload-row-status-error';
-      buildErr.textContent = 'Final video build failed (' + (p.finalBuildError || 'unknown error') + ') — try Send to final check again.';
+      buildErr.textContent = 'Final video build needs attention. Automatic recovery could not complete it; the card remains in Production.';
       titleId.appendChild(buildErr);
     } else if (p.finalBuildStatus === 'done' && p.finalReviewStatus === 'error') {
       var reviewErr = document.createElement('div');

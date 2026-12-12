@@ -19,6 +19,14 @@ test('Production treats a pending merged 4K master as waiting, not a failed fina
   assert.match(page, /app\.js\?v=\d{8}-[a-z0-9-]+/);
 });
 
+test('Final video build UI describes automatic recovery instead of sending Harvey back to retry', function () {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert.match(source, /Automatically recovering final video…/);
+  assert.match(source, /Automatic recovery could not complete this build/);
+  assert.doesNotMatch(source, /Open Content Production to retry\./);
+  assert.doesNotMatch(source, /try Send to final check again/);
+});
+
 test('Final Check exposes one publishing-queue action and no visibility selector', function () {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   assert.doesNotMatch(source, /fc-yt-privacy|YouTube visibility/);
