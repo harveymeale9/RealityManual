@@ -24,6 +24,7 @@ test('Editor transcript cuts appear immediately while the saved edit is still pe
   };
   let patchStarted = false;
   let patchFinished = false;
+  let patchAttempts = 0;
   const server = http.createServer(function (req, res) {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/') {
@@ -42,8 +43,10 @@ test('Editor transcript cuts appear immediately while the saved edit is still pe
       req.setEncoding('utf8');
       req.on('data', chunk => { body += chunk; });
       req.on('end', function () {
+        patchAttempts++;
         patchStarted = true;
         const payload = JSON.parse(body);
+        if (patchAttempts > 1) return res.writeHead(503, { 'Content-Type': 'application/json' }).end('{"error":"temporary"}');
         setTimeout(function () {
           project.removedWordIndices = payload.removedWordIndices;
           project.cuts = [{ start: 1, end: 1.3, reason: 'transcript_cut' }];
@@ -89,5 +92,15 @@ test('Editor transcript cuts appear immediately while the saved edit is still pe
   assert.equal(patchFinished, true);
   assert.deepEqual(project.removedWordIndices, [0]);
   assert.match(await page.locator('.editor-topbar > div:first-child > span').innerText(), /0\.3s removed/);
+
+  // A failed save must reconcile the optimistic styling with the authoritative
+  // project rather than leaving an unsaved cut looking permanent.
+  await page.locator('.editor-word[data-index="1"]').click();
+  await page.locator('#editorCut').click();
+  await page.waitForFunction(() => document.querySelector('.editor-word[data-index="1"]').classList.contains('removed'));
+  await page.waitForFunction(() => document.querySelector('#editorSaveState').innerText === 'Save failed');
+  assert.equal(await page.locator('.editor-word[data-index="0"]').evaluate(el => el.classList.contains('removed')), true);
+  assert.equal(await page.locator('.editor-word[data-index="1"]').evaluate(el => el.classList.contains('removed')), false);
+  assert.deepEqual(project.removedWordIndices, [0]);
   assert.deepEqual(errors, []);
 });
