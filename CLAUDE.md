@@ -25535,3 +25535,12 @@ method was detached from its statement via `.all.apply(null, params)`.
 Calling `.all(...params)` retains the receiver and fixes this query path.
 Browser and unit regression tests cover the early card render and summary
 fields; the app and store script cache versions were raised.
+
+Content Production had a related large fetch: opening the tab retrieved every
+piece's full notes, transcript and thumbnail even though only
+`in_production` rows are rendered. Its new `view=production` response retains
+full data for those editable rows but sends only ID/stage/sequence metadata
+for all other pieces, keeping the next-ID calculation correct. The client
+reloads the appropriate full/card view when changing tabs, ignores an older
+in-flight load after switching views, and shows loading or retry text instead
+of a false “nothing uploaded” state.

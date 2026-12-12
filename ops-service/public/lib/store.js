@@ -81,7 +81,7 @@ window.RMStore = (function () {
 
   function getAll(storeName, view) {
     var path = '/api/store/' + storeName + (view ? '?view=' + encodeURIComponent(view) : '');
-    var required = storeName === 'pieces' && (view === 'cards' || view === 'priority-cards');
+    var required = storeName === 'pieces' && (view === 'cards' || view === 'priority-cards' || view === 'production');
     return apiFetch(path)
       .then(function (r) {
         if (!r.ok && required) throw new Error('Could not load cards (' + r.status + ')');

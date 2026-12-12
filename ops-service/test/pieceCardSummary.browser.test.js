@@ -87,3 +87,40 @@ test('Content Pipeline renders summary cards and loads their thumbnails separate
   assert.equal(await page.locator('.final-check-card[data-id="synthetic-final-check-card"] .fc-speed').inputValue(), '1.5');
   assert.deepEqual(errors, []);
 });
+
+test('Content Production renders its targeted response without fetching every full piece', async function (t) {
+  const publicRoot = path.join(__dirname, '..', 'public');
+  const requests = [];
+  const production = { id: 'synthetic-production', seq: 351, title: 'Synthetic Production',
+    stage: 'in_production', hasVideo: true, contentType: 'longform', platforms: [],
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), _recordVersion: 'v1' };
+  const other = { id: 'synthetic-live', seq: 352, stage: 'live', _summaryRecord: true };
+  const server = http.createServer(function (req, res) {
+    const url = new URL(req.url, 'http://localhost');
+    requests.push(url.pathname + url.search);
+    if (url.pathname === '/api/me') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true,"role":"admin"}');
+    if (url.pathname === '/api/store/pieces' && url.searchParams.get('view') === 'production') {
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([production, other]));
+    }
+    if (url.pathname.startsWith('/api/')) return res.writeHead(200, { 'Content-Type': 'application/json' }).end('[]');
+    const file = path.resolve(publicRoot, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    if (!file.startsWith(publicRoot + path.sep)) return res.writeHead(403).end();
+    fs.readFile(file, function (error, body) {
+      if (error) return res.writeHead(404).end();
+      const ext = path.extname(file);
+      res.writeHead(200, { 'Content-Type': ext === '.js' ? 'text/javascript' : ext === '.css' ? 'text/css' : 'text/html' }).end(body);
+    });
+  });
+  await new Promise(function (resolve) { server.listen(0, '127.0.0.1', resolve); });
+  t.after(function () { server.close(); });
+  const browser = await chromium.launch({ headless: true, executablePath: '/root/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--no-sandbox'] });
+  t.after(function () { browser.close(); });
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', function (error) { errors.push(error.message); });
+  await page.goto('http://127.0.0.1:' + server.address().port + '/#upload-files');
+  await page.locator('.upload-row[data-id="synthetic-production"]').waitFor({ timeout: 10000 });
+  assert.ok(requests.includes('/api/store/pieces?view=production'));
+  assert.ok(!requests.includes('/api/store/pieces'));
+  assert.deepEqual(errors, []);
+});

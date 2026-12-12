@@ -24,6 +24,11 @@ function asQuickAddRecord(piece) {
   return { id: piece.id, seq: piece.seq, stage: piece.stage, order: piece.order };
 }
 
+function asProductionRecord(piece) {
+  return piece.stage === 'in_production' ? piece :
+    Object.assign(asQuickAddRecord(piece), { _summaryRecord: true });
+}
+
 function mergeCardWrite(current, incoming) {
   if (!incoming || incoming._summaryRecord !== true) return incoming;
   const merged = Object.assign({}, current || {}, incoming);
@@ -40,4 +45,4 @@ function parseThumbnailDataUrl(value) {
   return { mimeType: match[1] === 'image/jpg' ? 'image/jpeg' : match[1], data: data };
 }
 
-module.exports = { asCardRecord, asQuickAddRecord, isPriorityCard, mergeCardWrite, parseThumbnailDataUrl };
+module.exports = { asCardRecord, asQuickAddRecord, asProductionRecord, isPriorityCard, mergeCardWrite, parseThumbnailDataUrl };

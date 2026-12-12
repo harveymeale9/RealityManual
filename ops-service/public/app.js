@@ -2658,6 +2658,7 @@
   var pieces = {};
   var piecesLoadedPromise = null;
   var piecesLoadedView = 'full';
+  var piecesLoadGeneration = 0;
   var conflictToastTimer = null;
   var saveFailureToastId = null;
   var PIECE_DRAFTS_KEY = 'rm-content-piece-drafts-v1';
@@ -2952,10 +2953,14 @@
   }
 
   function ensurePiecesLoaded(view) {
-    var wantedView = view === 'cards' ? 'cards' : 'full';
-    if (!piecesLoadedPromise || (wantedView === 'full' && piecesLoadedView !== 'full')) {
+    var wantedView = view === 'cards' ? 'cards' : view === 'production' ? 'production' : 'full';
+    if (!piecesLoadedPromise || (wantedView === 'full' && piecesLoadedView !== 'full') ||
+        (wantedView === 'cards' && piecesLoadedView === 'production') ||
+        (wantedView === 'production' && piecesLoadedView !== 'production' && piecesLoadedView !== 'full')) {
+      var generation = ++piecesLoadGeneration;
       piecesLoadedView = wantedView;
-      piecesLoadedPromise = Store.getAll('pieces', wantedView === 'cards' ? 'cards' : undefined).then(function (rows) {
+      piecesLoadedPromise = Store.getAll('pieces', wantedView === 'full' ? undefined : wantedView).then(function (rows) {
+        if (generation !== piecesLoadGeneration) return rows;
         var priorPieces = pieces;
         pieces = {};
         rows.forEach(function (r) {
@@ -2967,6 +2972,7 @@
             (prior._recordVersion === r._recordVersion ||
               Date.parse(prior.updatedAt || '') >= Date.parse(r.updatedAt || '')) ? prior : r;
         });
+        if (wantedView === 'production') return rows;
         return recoverPieceDrafts(rows).then(function () {
           backfillMissingSeqs(rows);
           migrateThumbnailStage(rows);
@@ -2974,7 +2980,7 @@
           return maybeSeedExamples();
         });
       }).catch(function (error) {
-        piecesLoadedPromise = null;
+        if (generation === piecesLoadGeneration) piecesLoadedPromise = null;
         throw error;
       });
     }
@@ -7104,8 +7110,12 @@
     });
 
     window.__rmOnPiecesChanged = renderUploadLists;
-    ensurePiecesLoaded().then(renderUploadLists);
-    renderUploadLists();
+    uploadRows.innerHTML = '<div class="empty-slot wide">Loading production…</div>';
+    ensurePiecesLoaded('production').then(renderUploadLists).catch(function () {
+      uploadRows.innerHTML = '<div class="empty-slot wide">Production could not load. <button type="button" id="retryProduction">Retry</button></div>';
+      var retry = document.getElementById('retryProduction');
+      if (retry) retry.addEventListener('click', function () { location.reload(); });
+    });
   }
 
   /* ============================================================

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { asCardRecord, asQuickAddRecord, isPriorityCard, mergeCardWrite, parseThumbnailDataUrl } = require('../src/pieceCardView');
+const { asCardRecord, asQuickAddRecord, asProductionRecord, isPriorityCard, mergeCardWrite, parseThumbnailDataUrl } = require('../src/pieceCardView');
 
 test('quick-add view returns only fields needed for the next rough-idea card', function () {
   const piece = { id: 'piece-1', seq: 12, stage: 'ideation', order: -30, notesHtml: 'large notes',
@@ -28,6 +28,13 @@ test('active video stages appear in the small first response', function () {
   assert.equal(isPriorityCard({ stage: 'in_production' }), true);
   assert.equal(isPriorityCard({ stage: 'ideation' }), false);
   assert.equal(isPriorityCard({ stage: 'live' }), false);
+});
+
+test('Production keeps the editable item full but sends only sequence metadata for other pieces', function () {
+  const production = { id: 'a', stage: 'in_production', seq: 5, notesHtml: 'edit me', thumbnailDataUrl: 'image' };
+  const other = { id: 'b', stage: 'live', seq: 9, notesHtml: 'large notes', thumbnailDataUrl: 'image' };
+  assert.equal(asProductionRecord(production), production);
+  assert.deepEqual(asProductionRecord(other), { id: 'b', seq: 9, stage: 'live', order: undefined, _summaryRecord: true });
 });
 
 test('a board-card write merges with the full saved record instead of deleting hidden thumbnail data', function () {

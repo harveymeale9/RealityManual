@@ -2212,6 +2212,8 @@ app.get('/api/store/:storeName', function (req, res) {
     }).map(function (piece) { return piece.id; }) : [];
   } else if (req.params.storeName === 'pieces' && req.query.view === 'priority-cards') {
     records = records.filter(pieceCardView.isPriorityCard).map(pieceCardView.asCardRecord);
+  } else if (req.params.storeName === 'pieces' && req.query.view === 'production') {
+    records = records.map(pieceCardView.asProductionRecord);
   } else if (req.params.storeName === 'pieces' && req.query.view === 'cards') {
     records = records.map(pieceCardView.asCardRecord);
   }
