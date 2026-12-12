@@ -25492,3 +25492,22 @@ across board refreshes and page reloads; the Publishing Queue player remains
 at normal speed. A headless Chromium check used a synthetic Final Check card
 to verify changing the speed updates the actual video element and persists
 after reload. The app and CSS cache versions were raised for the release.
+
+## Return #351 to Editor for another cut (2026-12-12)
+
+Harvey asked to edit “Why God Allows Good People To Suffer” around five
+minutes. The existing piece `bbb97f1f-6bf9-445b-97f4-16dbdabc2bc7` was in
+Final Check with a completed build and ready review, no schedule or publish
+IDs. Its same-ID Editor project was linked to Production, had a ready source
+and transcript, and the local editing source probed at 1341.133 seconds.
+The existing Production return endpoint accepts only `in_production`, so a
+guarded one-off SQLite transaction moved that exact piece to `in_editor`,
+unlocked its Editor project, cleared the old final-build/review state and
+thumbnail-reopen marker, and preserved all edit decisions and media. A
+consistent pre-change database backup at
+`/root/ops-service-data/return-351-before-20261212.sqlite` passed
+`quick_check`. Live authenticated reads then confirmed the piece in Editor,
+the project unlocked with 3124 transcript words and ready source/transcript.
+The prior 4K master (3,103,620,515 bytes) and review (93,958,418 bytes)
+remain on disk; the next Editor-to-Production handoff must rebuild the final
+video after Harvey's edit. No new render, upload, schedule or publish ran.
