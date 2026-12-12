@@ -2766,12 +2766,50 @@
 
   function alterSelected(remove) {
     var chosen = Array.from(selected).map(Number);
+    if (!chosen.length || !project) return;
+    var id = project.id;
     selected.clear();
+    // Apply transcript cuts in the browser immediately. Waiting for the
+    // project PATCH and rebuilding the whole Editor workspace made this
+    // simple action feel stuck, especially for long transcripts. The server
+    // remains authoritative; a failed save reloads the saved project below.
+    var optimisticRemoved = new Set((project.removedWordIndices || []).map(Number));
+    chosen.forEach(function (index) { if (remove) optimisticRemoved.add(index); else optimisticRemoved.delete(index); });
+    project.removedWordIndices = Array.from(optimisticRemoved).sort(function (a, b) { return a - b; });
+    paintRemovedWords();
+    paintSelection();
     save(function (latest) {
       var next = new Set((latest.removedWordIndices || []).map(Number));
       chosen.forEach(function (index) { if (remove) next.add(index); else next.delete(index); });
       return { removedWordIndices: Array.from(next).sort(function (a, b) { return a - b; }) };
+    }, { skipWorkspaceRender: true, refreshOnError: true, refreshCutSummary: true });
+  }
+
+  function paintRemovedWords() {
+    if (!editorMounted()) return;
+    var removed = new Set((project.removedWordIndices || []).map(Number));
+    var suspected = new Set((project.retakeHighlights || []).flatMap(function (candidate) {
+      return (candidate.removeWordIndices || []).map(Number);
+    }));
+    root.querySelectorAll('.editor-word').forEach(function (word) {
+      var index = Number(word.dataset.index);
+      word.classList.toggle('removed', removed.has(index));
+      word.classList.toggle('suspected-mistake', suspected.has(index) && !removed.has(index));
     });
+  }
+
+  function paintCutSummary() {
+    if (!editorMounted() || !project) return;
+    var summary = root.querySelector('.editor-topbar > div:first-child > span');
+    if (summary) {
+      var cutSeconds = Math.max(0, Number(project.duration) - editedDuration(project));
+      summary.textContent = formatTime(project.duration) + ' original · ' + formatTime(editedDuration(project)) +
+        ' edited · ' + cutSeconds.toFixed(1) + 's removed' + (formatBytes(project.sizeBytes) ? ' · ' + formatBytes(project.sizeBytes) + ' source' : '');
+    }
+    var nextStep = root.querySelector('.editor-export > div:first-child > span');
+    if (nextStep && project.renderDirty && !project.productionPieceId) {
+      nextStep.textContent = 'Your transcript cuts are saved. Rebuild the preview once when you have finished removing mistakes.';
+    }
   }
 
   function undo() {
@@ -2822,14 +2860,24 @@
         else {
           var stateNode = root.querySelector('#editorSaveState');
           if (stateNode) { stateNode.className = 'editor-save-state saved'; stateNode.textContent = 'Saved'; }
+          if (options.refreshCutSummary) paintCutSummary();
         }
       }
       return item;
     }).catch(function (error) {
       saveStates[id] = 'error';
       if (options.previewRebuildStarted) delete localPreviewRebuilds[id];
-      if (project && project.id === id) renderWorkspace();
-      alert(error.message);
+      var recover = options.refreshOnError
+        ? api('/api/editor/' + encodeURIComponent(id)).then(function (fresh) {
+          projectDetails[id] = fresh;
+          projects = projects.map(function (entry) { return entry.id === id ? fresh : entry; });
+          if (project && project.id === id) project = fresh;
+        }).catch(function () {})
+        : Promise.resolve();
+      recover.then(function () {
+        if (project && project.id === id) renderWorkspace();
+        alert(error.message);
+      });
     });
     saveQueues[id] = request;
     request.finally(function () { if (saveQueues[id] === request) delete saveQueues[id]; });
