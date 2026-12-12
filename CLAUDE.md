@@ -25482,3 +25482,13 @@ inline thumbnails. The initial 60-message chat history is 589,352 bytes;
 the equivalent incremental poll returned 26 bytes. `/api/health` returned
 200, the running backend image remains `77e84e1`, and no media data or card
 records were changed by these checks.
+
+## Final Check playback speed (2026-12-12)
+
+The Final Check review player now offers 1×, 1.25×, 1.5×, and 2× playback
+speed beside its seek bar. This changes only the browser player's rate, not
+the finished file or publish settings. The selection is kept in local storage
+across board refreshes and page reloads; the Publishing Queue player remains
+at normal speed. A headless Chromium check used a synthetic Final Check card
+to verify changing the speed updates the actual video element and persists
+after reload. The app and CSS cache versions were raised for the release.
