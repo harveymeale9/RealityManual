@@ -4725,6 +4725,7 @@
         // both plausibly mean "make this go out" is the actual problem,
         // not just their wording.
         '<div class="fc-actions">' +
+          (canEditPiece(piece) ? '<button type="button" class="btn-secondary fc-reopen-thumbnail" data-id="' + id + '">Pick a different thumbnail</button>' : '') +
           fcScheduleVideoHtml(id, piece) +
         '</div>' +
       '</div>';
@@ -5040,6 +5041,33 @@
     // could hide. `.fc-video-overlay` (still in the markup) is now
     // `pointer-events: none` in CSS — purely decorative, paints the green
     // play icon and nothing else.
+    board.querySelectorAll('.fc-reopen-thumbnail').forEach(function (button) {
+      if (button.dataset.bound === 'true') return;
+      button.dataset.bound = 'true';
+      button.addEventListener('click', function () {
+        var id = button.dataset.id;
+        button.disabled = true;
+        button.textContent = 'Opening frame picker…';
+        fetch('/api/videos/' + encodeURIComponent(id) + '/reopen-thumbnail-picker', {
+          method: 'POST', credentials: 'include'
+        }).then(function (response) {
+          return response.json().then(function (body) {
+            if (!response.ok) throw new Error(body.error || 'Could not reopen the frame picker');
+            var piece = pieces[id];
+            if (piece) {
+              piece.stage = 'in_production';
+              piece.thumbnailPickerReopenedAt = body.piece.thumbnailPickerReopenedAt;
+              piece._recordVersion = body.piece._recordVersion;
+            }
+            notifyPieceMoved(id);
+          });
+        }).catch(function (error) {
+          button.disabled = false;
+          button.textContent = 'Could not reopen picker';
+          button.title = error.message;
+        });
+      });
+    });
     board.querySelectorAll('.fc-video-wrap').forEach(function (wrap) {
       if (wrap.dataset.playerBound === 'true') return;
       wrap.dataset.playerBound = 'true';
@@ -6538,13 +6566,36 @@
     var sendBtn = document.createElement('button');
     sendBtn.type = 'button';
     sendBtn.className = 'btn-primary btn-tiny';
-    sendBtn.textContent = isWaitingForMerged4kMaster(p) ? '4K master rendering' :
+    sendBtn.textContent = p.thumbnailPickerReopenedAt
+      ? (p.thumbnailDataUrl ? 'Use frame · restore Final Check' : 'Pick a frame first') :
+      isWaitingForMerged4kMaster(p) ? '4K master rendering' :
       p.finalBuildStatus === 'done' && p.finalReviewStatus === 'preparing' ? 'Preparing review copy' : 'Send to final check';
-    sendBtn.disabled = !canEditRow || isWaitingForMerged4kMaster(p) ||
+    sendBtn.disabled = !canEditRow || (p.thumbnailPickerReopenedAt && !p.thumbnailDataUrl) || (!p.thumbnailPickerReopenedAt && isWaitingForMerged4kMaster(p)) ||
       p.finalBuildStatus === 'pending' || p.finalBuildStatus === 'running' ||
-      (p.finalBuildStatus === 'done' && p.finalReviewStatus === 'preparing');
+      (!p.thumbnailPickerReopenedAt && p.finalBuildStatus === 'done' && p.finalReviewStatus === 'preparing');
     if (isWaitingForMerged4kMaster(p)) sendBtn.title = 'The 4K master is rendering and will move to Final Check automatically.';
     sendBtn.addEventListener('click', function () {
+      if (p.thumbnailPickerReopenedAt) {
+        if (!p.thumbnailDataUrl || sendBtn.disabled) return;
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'Restoring existing Final Check…';
+        fetch('/api/videos/' + encodeURIComponent(p.id) + '/restore-final-check-thumbnail', {
+          method: 'POST', credentials: 'include'
+        }).then(function (response) {
+          return response.json().then(function (body) {
+            if (!response.ok) throw new Error(body.error || 'Could not restore Final Check');
+            p.stage = 'final_check';
+            p.thumbnailPickerReopenedAt = '';
+            if (body.piece) p._recordVersion = body.piece._recordVersion;
+            notifyPieceMoved(p.id);
+          });
+        }).catch(function (error) {
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'Could not restore Final Check';
+          sendBtn.title = error.message;
+        });
+        return;
+      }
       // Stay in Production throughout both the final build and review-copy
       // encode. Only the server moves the card once it is actually playable.
       if (sendBtn.disabled) return;

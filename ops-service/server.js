@@ -2263,7 +2263,7 @@ app.get('/api/store/:storeName/:id', function (req, res) {
 // click, including a retry after a failure, and protecting it would
 // silently break that reset.
 const SERVER_OWNED_PIECE_FIELDS = [
-  'analysisStatus', 'analysisError', 'analysisMatchedPieceId', 'stage',
+  'analysisStatus', 'analysisError', 'analysisMatchedPieceId', 'stage', 'thumbnailPickerReopenedAt',
   'finalBuildProgress', 'finalBuildStep',
   'queuedPublishDestinations', 'publishingQueuedAt', 'publishingDequeuedAt',
   'publishingQueueSelection', 'publishBatchPlatforms',
@@ -3366,6 +3366,55 @@ app.get('/api/videos/:id/final-review-status', requireAuthOrReviewer, function (
   res.json(Object.assign({}, result, {
     height: finalReviewPreviewService.reviewHeightForDuration(finalReviewPreviewService.sourceDuration(source))
   }));
+});
+
+// One-off path for correcting a thumbnail after a completed Final Check
+// handoff. Reuse the existing Production frame picker and 360p preview, but
+// never invoke build-final: the already verified master/review stay intact.
+app.post('/api/videos/:id/reopen-thumbnail-picker', requireAuth, function (req, res) {
+  const id = req.params.id;
+  const piece = isValidId(id) && getPieceRecord(id);
+  if (!piece) return res.status(404).json({ error: 'not_found' });
+  if (piece.stage !== 'final_check' || piece.scheduledAt || piece.youtubeVideoId || piece.facebookUploadVideoId) {
+    return res.status(409).json({ error: 'piece_not_reopenable' });
+  }
+  if (finalBuildJobs.has(id) || piece.finalBuildStatus !== 'done' || piece.finalReviewStatus !== 'ready') {
+    return res.status(409).json({ error: 'final_media_not_ready' });
+  }
+  const master = path.join(UPLOADS_DIR, 'videos', id + FINAL_VIDEO_SUFFIX);
+  const review = finalReviewPath(id);
+  if (!fs.existsSync(master) || !finalReviewPreview.fresh(master, review)) {
+    return res.status(409).json({ error: 'final_media_not_fresh' });
+  }
+  piece.stage = 'in_production';
+  piece.thumbnailPickerReopenedAt = new Date().toISOString();
+  piece.updatedAt = piece.thumbnailPickerReopenedAt;
+  savePieceRecord(piece);
+  productionVideoPreviews.start(id);
+  return res.json({ ok: true, stage: piece.stage, masterPreserved: true, piece: piece });
+});
+
+app.post('/api/videos/:id/restore-final-check-thumbnail', requireAuth, function (req, res) {
+  const id = req.params.id;
+  const piece = isValidId(id) && getPieceRecord(id);
+  if (!piece) return res.status(404).json({ error: 'not_found' });
+  if (piece.stage !== 'in_production' || !piece.thumbnailPickerReopenedAt ||
+      !pieceCardView.parseThumbnailDataUrl(piece.thumbnailDataUrl) || !Number.isFinite(Number(piece.thumbnailTimeSeconds))) {
+    return res.status(409).json({ error: 'thumbnail_selection_required' });
+  }
+  if (finalBuildJobs.has(id) || piece.finalBuildStatus !== 'done' || piece.finalReviewStatus !== 'ready') {
+    return res.status(409).json({ error: 'final_media_not_ready' });
+  }
+  const master = path.join(UPLOADS_DIR, 'videos', id + FINAL_VIDEO_SUFFIX);
+  const review = finalReviewPath(id);
+  if (!fs.existsSync(master) || !finalReviewPreview.fresh(master, review)) {
+    return res.status(409).json({ error: 'final_media_not_fresh' });
+  }
+  piece.stage = 'final_check';
+  piece.thumbnailPickerReopenedAt = '';
+  piece.updatedAt = new Date().toISOString();
+  savePieceRecord(piece);
+  return res.json({ ok: true, stage: piece.stage, masterPreserved: true, piece: piece });
 });
 
 // Resolve the review stream only after the owner deliberately presses Play.
