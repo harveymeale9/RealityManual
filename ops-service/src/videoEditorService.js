@@ -4083,6 +4083,10 @@ function setup(options) {
     if (!isId(req.params.id)) return res.status(400).json({ error: 'invalid_id' });
     const project = getProject(req.params.id);
     if (!project) return res.status(404).json({ error: 'not_found' });
+    // A second Rebuild click must join the current job. Invalidating here
+    // unlinks render.mp4 while FFmpeg still has it open, so the encode can
+    // finish successfully but the post-encode stat then fails with ENOENT.
+    if (renderJobs.has(project.id)) return res.status(202).json({ ok: true, status: project.renderStatus || 'running', alreadyRunning: true });
     // Approved decisions remain immutable. An admin may explicitly rebuild
     // only the preview for the exact saved revision after a manual caption
     // correction; this route does not change the project or re-approve it.

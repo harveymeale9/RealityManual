@@ -2380,6 +2380,10 @@ test('upload, timed transcription and FFmpeg captioned render work end to end', 
   assert.equal(project.audioCrossfadeSeconds, 0.16);
   response = await fetch(base + '/api/editor/' + project.id + '/render', { method: 'POST' });
   assert.equal(response.status, 202);
+  response = await fetch(base + '/api/editor/' + project.id + '/render', { method: 'POST' });
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).alreadyRunning, true,
+    'a second rebuild request joins the encode instead of unlinking its output');
   for (let attempt = 0; attempt < 600 && (project.renderStatus !== 'error' && (project.renderStatus !== 'ready' || renderReadyCalls < 1 || !project.workflowWarning)); attempt++) {
     await new Promise(function (resolve) { setTimeout(resolve, 50); });
     project = await (await fetch(base + '/api/editor/' + project.id)).json();
