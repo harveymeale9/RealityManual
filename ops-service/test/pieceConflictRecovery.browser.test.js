@@ -94,5 +94,14 @@ test('a genuine same-field conflict can explicitly reapply the visible draft wit
   assert.equal(piece.title, 'Recovered title');
   assert.equal(piece.notesHtml, '<p>Recovered protected notes</p>');
   assert.equal(piece.stage, 'uploaded');
+  await page.locator('#modalClose').click();
+  await page.evaluate(function () {
+    window.dispatchEvent(new CustomEvent('rm-store-conflict', { detail: {
+      storeName: 'pieces', id: 'synthetic-conflict-card'
+    } }));
+  });
+  await page.waitForTimeout(50);
+  assert.equal(await page.locator('#pieceConflictToast.show').count(), 0,
+    'a background/stale-card conflict must not leave a floating warning over Production');
   assert.deepEqual(errors, []);
 });

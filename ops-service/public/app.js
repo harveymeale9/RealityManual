@@ -2706,7 +2706,7 @@
       copies[id] = history.slice(-10);
       localStorage.setItem(PIECE_RECOVERY_KEY, JSON.stringify(copies));
     } catch (error) {
-      showPieceConflict('Local draft storage is full. Copy your notes now before closing this tab.', true);
+      showPieceConflict('Local draft storage is full. Copy your notes now before closing this tab.', true, false, draft.piece.id);
     }
   }
 
@@ -2717,7 +2717,7 @@
     drafts[piece.id] = { revision: revision, piece: Object.assign({}, piece) };
     if (writePieceDrafts(drafts)) { pieceDraftStorageFailed = false; return revision; }
     pieceDraftStorageFailed = true;
-    showPieceConflict('Local draft storage is full. Copy your notes now before closing this tab.', true);
+    showPieceConflict('Local draft storage is full. Copy your notes now before closing this tab.', true, false, piece.id);
     return '';
   }
 
@@ -2758,7 +2758,11 @@
     return Promise.resolve(rows);
   }
 
-  function showPieceConflict(message, sticky, offerReapply) {
+  function showPieceConflict(message, sticky, offerReapply, pieceId) {
+    // Conflict notices belong to the editor for the card they concern. A
+    // background refresh, Final Check title save, or stale tab must never
+    // create a floating warning over Production or another workspace.
+    if (!pieceId || !pieceModal || activeId !== pieceId || pieceModal.getAttribute('aria-hidden') !== 'false') return;
     var toast = document.getElementById('pieceConflictToast');
     if (!toast) {
       toast = document.createElement('div');
@@ -2834,7 +2838,7 @@
       notifyPiecesChanged();
     }).catch(function (error) {
       if (!error || error.code !== 'stale_write') {
-        showPieceConflict((error && error.message) || 'Could not save your edits yet. Your recovery copy is still kept.', true, !!activeConflictDraft);
+        showPieceConflict((error && error.message) || 'Could not save your edits yet. Your recovery copy is still kept.', true, !!activeConflictDraft, conflict.id);
       }
     }).finally(function () {
       if (!conflictSaveButton) return;
@@ -2861,7 +2865,7 @@
       recoveryRevision: draft.revision,
       openFormBase: currentFormValues()
     };
-    showPieceConflict('A protected text draft for this card differs from the saved version. Restore its title and notes onto the latest card? Other fields will be preserved.', true, 'recovered');
+    showPieceConflict('A protected text draft for this card differs from the saved version. Restore its title and notes onto the latest card? Other fields will be preserved.', true, 'recovered', piece.id);
   }
 
   window.addEventListener('rm-store-conflict', function (event) {
@@ -2879,7 +2883,7 @@
     }
     showPieceConflict(canReapply
       ? 'This card changed while you were editing. Your text is still visible and backed up. “Save my edits” reapplies only your changed fields to the latest card; other fields stay as they are. Or use Draft Recovery.'
-      : 'This card changed after your edit began. The newer server version was kept. Check Draft Recovery before editing again.', true, canReapply);
+      : 'This card changed after your edit began. The newer server version was kept. Check Draft Recovery before editing again.', true, canReapply, detail.id);
     Store.getAll('pieces').then(function (rows) {
       var fresh = {};
       rows.forEach(function (piece) { fresh[piece.id] = piece; });
@@ -3998,6 +4002,9 @@
     modalWrap.classList.remove('open');
     modalWrap.classList.remove('text-workspace');
     pieceModal.setAttribute('aria-hidden', 'true');
+    var conflictToast = document.getElementById('pieceConflictToast');
+    if (conflictToast) conflictToast.classList.remove('show');
+    clearTimeout(conflictToastTimer);
     scrim.classList.remove('show');
     if (currentVideoObjectUrl) { URL.revokeObjectURL(currentVideoObjectUrl); currentVideoObjectUrl = null; }
     var cb = onModalClosed; onModalClosed = null;
@@ -4061,7 +4068,7 @@
   function showPieceSaveFailure(id) {
     saveFailureToastId = id;
     if (activeId === id) showSaveState('failed');
-    showPieceConflict('That note could not be saved yet. Your local recovery copy has been kept.', true);
+    showPieceConflict('That note could not be saved yet. Your local recovery copy has been kept.', true, false, id);
   }
 
   function hasText(v) {
@@ -5196,7 +5203,7 @@
           saveState._clearTimer = setTimeout(function () { saveState.textContent = ''; }, 1800);
         }).catch(function (error) {
           saveState.textContent = 'Not saved';
-          if (!error || error.code !== 'stale_write') showPieceConflict('That title could not be saved yet. Your local recovery copy has been kept.');
+          if (!error || error.code !== 'stale_write') showPieceConflict('That title could not be saved yet. Your local recovery copy has been kept.', false, false, id);
         });
       }
 
