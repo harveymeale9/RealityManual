@@ -38,6 +38,11 @@ test('Content Pipeline renders summary cards and loads their thumbnails separate
     if (url.pathname === '/api/store/pieces/synthetic-light-card/thumbnail') {
       return res.writeHead(200, { 'Content-Type': 'image/png', ETag: '"synthetic-v1"' }).end(png);
     }
+    if (url.pathname === '/api/store/pieces/synthetic-light-card') {
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(Object.assign({}, piece, {
+        _summaryRecord: false, notesHtml: '<p>Full card notes loaded on open</p>'
+      })));
+    }
     if (url.pathname.startsWith('/api/')) return res.writeHead(200, { 'Content-Type': 'application/json' }).end('[]');
     const file = path.resolve(publicRoot, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
     if (!file.startsWith(publicRoot + path.sep)) return res.writeHead(403).end();
@@ -77,6 +82,10 @@ test('Content Pipeline renders summary cards and loads their thumbnails separate
   assert.ok(requests.some(function (request) { return request === '/api/store/pieces?view=cards'; }));
   assert.ok(requests.some(function (request) { return request === '/api/store/pieces?view=priority-cards'; }));
   assert.ok(requests.some(function (request) { return request.startsWith('/api/store/pieces/synthetic-light-card/thumbnail?'); }));
+  await card.click();
+  await page.locator('#pieceModal[aria-hidden="false"]').waitFor();
+  assert.match(await page.locator('#fieldNotes').innerText(), /Full card notes loaded on open/);
+  assert.ok(requests.includes('/api/store/pieces/synthetic-light-card'));
   assert.equal(await page.locator('.final-check-card[data-id="synthetic-final-check-card"]').count(), 1);
   const speed = page.locator('.final-check-card[data-id="synthetic-final-check-card"] .fc-speed');
   assert.equal(await speed.inputValue(), '1');
