@@ -228,7 +228,7 @@
 
   <script src="lib/store.js?v=20261001-split-video-workflow-v4"></script>
   <script src="lib/auth.js"></script>
-  <script src="lib/voiceClient.js?v=20261211-chat-delta-1"></script>
+  <script src="lib/voiceClient.js?v=20261212-pm-fast-thread-2"></script>
   <script src="lib/usageDashboard.js?v=20260921-usage"></script>
   <script src="lib/positiveComments.js?v=20261118-collapsible"></script>
   <script>
@@ -271,13 +271,15 @@
       var alertButton = document.getElementById('vAlertBtn');
       var alertBadge = document.getElementById('vAlertBadge');
       var historyButton = document.getElementById('vHistoryBtn');
-      var historyLimit = new URLSearchParams(window.location.search).get('pmHistory') === '60' ? 60 : 15;
-      historyButton.textContent = historyLimit === 60 ? 'Recent' : 'Earlier';
+      var historyLimit = 15;
       historyButton.addEventListener('click', function () {
-        var nextUrl = new URL(window.location.href);
-        if (historyLimit === 60) nextUrl.searchParams.delete('pmHistory');
-        else nextUrl.searchParams.set('pmHistory', '60');
-        window.location.assign(nextUrl.href);
+        if (sync) sync.stop();
+        sync = null;
+        historyLimit = historyLimit === 60 ? 15 : 60;
+        historyButton.textContent = historyLimit === 60 ? 'Recent' : 'Earlier';
+        thread.innerHTML = '<div class="pm-empty">Loading messages…</div>';
+        emptyNote = thread.querySelector('.pm-empty');
+        startSync();
       });
       var selectedAgent = 'codex';
 

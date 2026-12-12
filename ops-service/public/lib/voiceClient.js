@@ -1137,6 +1137,9 @@ window.RMVoice = (function () {
         activeIds: watchedIds.slice(0, 100)
       } : null;
       listMessages(limit, cursor).then(function (rows) {
+        // A view switch can stop this poll while its request is in flight.
+        // Do not let its stale history repaint the newly selected window.
+        if (stopped) return;
         rows.slice().reverse().forEach(function (incoming) {
           var row = incoming;
           var seen = known[row.id];

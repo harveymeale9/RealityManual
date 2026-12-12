@@ -2401,16 +2401,19 @@
     // The old 60-row first paint included hundreds of KB of completed
     // runner activity that the chat never displays. Keep the live window
     // small; older conversation remains available on demand.
-    var historyLimit = new URLSearchParams(window.location.search).get('pmHistory') === '60' ? 60 : 15;
+    var historyLimit = 15;
     var historyBtn = document.getElementById('pmHistoryBtn');
-    historyBtn.textContent = historyLimit === 60 ? 'Recent messages' : 'Earlier messages';
     historyBtn.addEventListener('click', function () {
-      var nextUrl = new URL(window.location.href);
-      if (historyLimit === 60) nextUrl.searchParams.delete('pmHistory');
-      else nextUrl.searchParams.set('pmHistory', '60');
-      window.location.assign(nextUrl.href);
+      if (pmSync) pmSync.stop();
+      historyLimit = historyLimit === 60 ? 15 : 60;
+      historyBtn.textContent = historyLimit === 60 ? 'Recent messages' : 'Earlier messages';
+      thread.innerHTML = '<div class="pm-empty">Loading messages…</div>';
+      emptyNote = thread.querySelector('.pm-empty');
+      pastFirstTick = false;
+      startPmSync();
     });
 
+    function startPmSync() {
     pmSync = Voice.syncThread({
       onNewMessage: function (row) { if (!isPmAlert(row.notification_kind) && !isAutomaticContinuation(row)) addMessage('user', row.transcript, row.id, row.attachments, row.reply_to_snippet); },
       onPending: function (row) { if (!isPmAlert(row.notification_kind) && !isAutomaticContinuation(row)) addTyping(row.id, row.agent); },
@@ -2478,6 +2481,8 @@
         if (Date.now() - lastAlertRefresh > 10000) { lastAlertRefresh = Date.now(); refreshAlertCount(); }
       }
     }, { limit: historyLimit });
+    }
+    startPmSync();
 
     function sendText(text, mode, opts) {
       opts = opts || {};
