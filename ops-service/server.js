@@ -996,7 +996,11 @@ function syncEditorVideoCard(input) {
   if (contentType !== 'longform' && !piece.relatedLongformPieceId && project.planningPieceId) {
     piece.relatedLongformPieceId = (getPieceRecord(project.planningPieceId) || {}).relatedLongformPieceId || '';
   }
-  piece.audioTrackId = project.audioTrackId || '__none__';
+  // Editor does not own Production's soundtrack choice. When a finished
+  // video returns for a picture/cut revision, syncing its Editor project
+  // must not replace the previously selected Production track with the
+  // Editor project's (usually empty) audioTrackId.
+  if (!piece.returnedFromProductionAt) piece.audioTrackId = project.audioTrackId || '__none__';
   piece.updatedAt = new Date().toISOString();
   savePieceRecord(piece);
   return piece;
@@ -3555,9 +3559,10 @@ async function executeBuildFinalVideo(id) {
     let audioPath = null;
     if (piece.audioTrackId && piece.audioTrackId !== '__none__') {
       const candidate = path.join(UPLOADS_DIR, 'audioTracks', piece.audioTrackId);
-      if (fs.existsSync(candidate)) audioPath = candidate;
-      // A missing/deleted track just falls back to no-music rather than
-      // failing the whole build over it.
+      // A selected track is part of the approved Production decisions.
+      // Never silently deliver a voice-only final if its file is missing.
+      if (!fs.existsSync(candidate)) throw new Error('The selected backing track is missing; final video was not built without it.');
+      audioPath = candidate;
     }
     // Editor hands Production a tiny decision preview so title, thumbnail and
     // soundtrack work never waits on a 4K encode. Only when Production sends
