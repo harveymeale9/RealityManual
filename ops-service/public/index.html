@@ -72,21 +72,6 @@
           </a>
         </div>
       </div>
-      <!-- Research separates external idea/performance discovery from the
-           business's own analytics. -->
-      <div class="side-rail-group side-rail-group-research">
-        <a href="#outlier-analysis" class="side-rail-btn" data-tab="outlier-analysis" data-tabs="outlier-analysis,idea-research" title="Research" aria-label="Research">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-        </a>
-        <div class="side-rail-sub">
-          <a href="#outlier-analysis" class="side-rail-btn side-rail-btn-sub" data-tab="outlier-analysis" title="Outlier Analysis" aria-label="Outlier Analysis">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17l5-5 4 3 7-9"/><path d="M14 6h5v5"/></svg>
-          </a>
-          <a href="#idea-research" class="side-rail-btn side-rail-btn-sub" data-tab="idea-research" title="Idea Research" aria-label="Idea Research">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18h6M10 22h4"/><path d="M8.2 14.7A7 7 0 1 1 15.8 14.7c-.9.7-1.3 1.5-1.3 2.3h-5c0-.8-.4-1.6-1.3-2.3Z"/></svg>
-          </a>
-        </div>
-      </div>
       <!-- Analytics group: the business's own sales and website measurement.
            Hidden entirely for a
            youtube-reviewer session (app.js sets body.role-reviewer) — see
@@ -149,8 +134,8 @@
         <div id="commentAlertList">Checking for comments…</div>
         <small id="commentAlertStatus"></small>
       </section>
-      <!-- Secondary tab strip for whichever group is active (Content Ops,
-           Research, or Analytics) —
+      <!-- Secondary tab strip for whichever group is active (Content Ops
+           or Analytics) —
            app.js's renderSubtabs() fills this in and leaves it empty (so it
            collapses via CSS :empty) for single-leaf groups like Project
            Manager. -->
@@ -310,12 +295,10 @@
   <script src="lib/positiveComments.js?v=20261118-collapsible"></script>
   <script src="ideation.js?v=20260922-idea-not-interested"></script>
   <script src="manuscript.js?v=20261019-page7-fourteen"></script>
-  <script src="research.js?v=20260928-source-split-v2"></script>
-  <script src="competitors.js?v=20260926-outlier-research"></script>
   <script src="mailbox.js?v=20260923-namecheap-mail"></script>
   <script src="lib/captionMask.js?v=20261209-sensitive-copy"></script>
   <script src="lib/queueCoverage.js?v=20261121-0545-bangkok"></script>
   <script src="editor.js?v=20261201-r2-intake"></script>
-  <script src="app.js?v=20261212-pm-fast-thread-2"></script>
+  <script src="app.js?v=20261213-hide-research"></script>
 </body>
 </html>

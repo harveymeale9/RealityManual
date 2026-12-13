@@ -295,7 +295,6 @@ body.role-reviewer a[data-tab="content-ideation"],
 body.role-reviewer a[data-tab="manuscript"],
 body.role-reviewer a[data-tab="mailbox"],
 body.role-reviewer a[data-tab="orders"],
-body.role-reviewer .side-rail-group-research,
 body.role-reviewer .side-rail-group-analytics,
 body.role-reviewer #pmBackFab {
   display: none !important;

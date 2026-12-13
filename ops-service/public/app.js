@@ -56,7 +56,7 @@
   var orderIssueRequest = 0;
 
   // Nav hierarchy (Harvey's restructure, 2026-09-19): top level is just
-  // Project Manager / Content Ops / Research / Analytics / Mailbox — the
+  // Project Manager / Content Ops / Analytics / Orders / Mailbox — the
   // multi-leaf entries are groups, not routable panels themselves.
   // Leaf tab ids are unchanged from before this restructure (only labels/grouping
   // changed) so nothing downstream that already keys off e.g.
@@ -71,10 +71,6 @@
         { id: 'editor', label: 'Editor' },
         { id: 'upload-files', label: 'Content Production' },
         { id: 'settings', label: 'Content Settings' }
-      ] },
-    { label: 'Research', tabs: [
-        { id: 'outlier-analysis', label: 'Outlier Analysis' },
-        { id: 'idea-research', label: 'Idea Research' }
       ] },
     { label: 'Analytics', tabs: [
         { id: 'sales-analytics', label: 'Sales Analytics' },
@@ -351,7 +347,7 @@
   }
 
   // Secondary strip shown under the top tabs whenever the active group has
-  // more than one leaf (Content Ops, Research, Analytics) — this is the only way to
+  // more than one leaf (Content Ops, Analytics) — this is the only way to
   // reach a group's non-default leaf (e.g. Content Production, Sales
   // Analytics) from the top nav now that renderTabs() above collapses each
   // group to one link. Rebuilt on every renderActiveTab() call rather than
@@ -1716,10 +1712,6 @@
       renderOrdersHealth();
     } else if (active === 'content-analytics') {
       renderContentAnalytics(false);
-    } else if (active === 'outlier-analysis') {
-      window.RMCompetitors.mount(panelMain);
-    } else if (active === 'idea-research') {
-      window.RMResearch.mount(panelMain);
     } else {
       renderAnalyticsPlaceholder(active);
     }

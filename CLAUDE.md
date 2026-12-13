@@ -25593,3 +25593,28 @@ each fallback as the best surviving Facebook copy, so it does not claim
 master quality. Landscape long-form remains strictly at least 1080p. This
 expands the daily list to 24 shorts and five long-form videos at the time
 of audit. Scores remain cross-platform measured views and are directional.
+
+## Research navigation removed and VPS disk audit (2026-12-13)
+
+Harvey asked to remove the Research tab and explain the host's high disk use.
+The top navigation and side rail no longer expose Outlier Analysis or Idea
+Research, and their unused browser scripts are no longer loaded. Old hashes
+fall back to Project Manager. The research data and server routes remain
+untouched; this is removal of the tab, not a data deletion.
+
+Read-only host audit at 78 GiB used of 96 GiB found `/root` 48 GiB,
+`/srv` 16 GiB, `/var` 9.8 GiB, and `/usr` 3.4 GiB. Content Studio's
+`/root/ops-service-data` is 23 GiB: Editor workspaces 11 GiB (two preserved
+camera originals alone are 5.9 and 2.5 GiB), finished video uploads 6.7
+GiB, manuscript source 1.8 GiB, and temporary files 1.5 GiB. Its research
+folder is only 416 KiB; the SQLite database is 187 MiB. Another service,
+Realism Tattoo Artist, occupies about 28 GiB across its 13 GiB data tree
+(including 7.3 GiB Codex sessions) and 15 GiB repository (including 13 GiB
+runtime artifacts). Docker images/build cache and n8n are also material;
+`/root/.codex` is 5.6 GiB and `/root/.npm` 1.7 GiB.
+
+No media, project data, or other service's files were deleted during this
+audit. Removing ordinary caches alone cannot reach Harvey's 30–40 GiB
+target: roughly 38–48 GiB must be released, which requires a deliberate
+retention/offload policy for Content Studio media and the separate service's
+runtime/session archives, with verified remote copies before local removal.

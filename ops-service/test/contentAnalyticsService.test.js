@@ -184,12 +184,14 @@ test('overall chart renders daily growth rather than cumulative totals', functio
   assert.doesNotMatch(html, /400,000/);
 });
 
-test('Content Analytics owns its analytics route while competitor research keeps a distinct route', function () {
+test('Content Analytics remains available while the Research navigation is removed', function () {
   const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const style = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
   assert.match(app, /id: 'content-analytics', label: 'Content Analytics'/);
-  assert.match(app, /id: 'outlier-analysis', label: 'Outlier Analysis'/);
+  assert.doesNotMatch(app, /id: 'outlier-analysis', label: 'Outlier Analysis'/);
+  assert.doesNotMatch(app, /id: 'idea-research', label: 'Idea Research'/);
+  assert.doesNotMatch(page, /data-tab="outlier-analysis"|data-tab="idea-research"/);
   assert.match(app, /button\.addEventListener\('mouseenter', select\)/);
   assert.match(app, /contentOverallChart\(data, contentOverallRangeDays\)/);
   assert.match(app, /data-content-range/);
