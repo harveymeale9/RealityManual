@@ -25544,3 +25544,30 @@ for all other pieces, keeping the next-ID calculation correct. The client
 reloads the appropriate full/card view when changing tabs, ignores an older
 in-flight load after switching views, and shows loading or retry text instead
 of a false “nothing uploaded” state.
+
+## Manual Facebook post library and HD master retention (2026-12-13)
+
+Harvey wants a daily, manual Facebook posting list. `manual-facebook.html`
+loads an admin-only API list of Live, published short and long-form pieces,
+sorted by the latest measured cross-platform views (not Facebook-only views,
+which are too sparse to rank usefully). Each entry includes the saved main
+title, that title prepended to `socialDescriptionText`, resolution, and a
+download link to the highest-quality finished master available. The API
+checks current R2 objects before listing them and redirects downloads to
+short-lived, attachment-disposition signed URLs. Local final masters use
+`res.download`. Neither the private R2 key nor a permanent bearer URL is
+exposed as the page URL.
+
+An audit found the 2026-11-17 Facebook safety archive includes mostly 360p
+or 720p platform-encoded copies; those are not used. The page admits only
+H.264 finished masters with at least 1920×1080 landscape or 1080×1920
+portrait resolution. Seven current Live pieces passed: four R2 4K long-form
+masters, one 1080p R2 portrait master, and two local masters (one 4K
+long-form, one 1080p portrait). New R2 masters are probed
+from their opening bytes and quality results cached in `/data`; uncertain
+or lower-resolution media are left off the list. No upscale or duplicate
+post is made. Because the daily list requires old HD masters, the former
+14-day `publish-ready` R2 expiry is disabled for Live pieces going forward;
+this increases R2 storage use but prevents future eligible videos silently
+disappearing. Already-purged masters are not recreated from low-quality
+reposts or unedited Editor originals.
