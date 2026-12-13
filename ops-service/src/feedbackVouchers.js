@@ -25,14 +25,14 @@ function voucherEmail(name, code, preview = false) {
     '<div style="border:1px solid #b9904e;border-radius:16px;padding:24px;margin:30px 0;background:#211b12">' +
     '<p style="font-size:13px;color:#d4b47b;letter-spacing:.1em">50% OFF ONE BOOK · NO EXPIRY</p>' +
     '<p style="font:normal 23px Georgia,serif;letter-spacing:.03em;white-space:nowrap">' + safeCode + '</p></div>' +
-    '<p style="line-height:1.7">Use it for another copy for a friend now, or save it for Volume II when it launches. The discount is on one book only; shipping is unchanged. Enter this code in the Voucher code field at checkout and use the same email address you used for your feedback.</p>' +
+    '<p style="line-height:1.7">Use it for another copy for a friend. The discount is on one book only; shipping is unchanged. Enter this code in the Voucher code field at checkout and use the same email address you used for your feedback.</p>' +
     // Gmail's dark-mode rewrite can turn even !important dark HTML text white.
     // Keep the label as dark pixels inside a small hosted image instead.
     '<a href="' + escapeHtml(link) + '" style="display:inline-block;background:#e9be6d;border-radius:10px;text-decoration:none;color:#171109"><img src="https://realitymanual.com/img/email/voucher-shop-button.png" width="220" height="56" alt="SHOP THE BOOK" style="display:block;width:220px;height:56px;border:0;color:#171109" /></a>' +
     '<p style="margin-top:40px;color:#b7ab98">With gratitude,<br>Harvey</p></div></body></html>';
   const textBody = (preview ? 'PREVIEW ONLY — sample code is not redeemable.\n\n' : '') +
     `Hi ${name},\n\nThank you for taking the time to share such thoughtful feedback. Here is your 50% off voucher for one book: ${code}\n\n` +
-    'It never expires. Use it for a copy for a friend now, or save it for Volume II when it launches. ' +
+    'It never expires. You can use it for a copy for a friend. ' +
     'The discount is on one book only; shipping is unchanged. Enter the code in the Voucher code field at checkout and use the same email address you used for your feedback.\n\n' +
     link + '\n\nWith gratitude,\nHarvey';
   return { subject, textBody, htmlBody };
