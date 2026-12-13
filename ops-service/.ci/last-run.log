@@ -8,18 +8,10 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   cb8468f..e45c617  main       -> origin/main
 + git merge --ff-only origin/main
-Updating cb8468f..e45c617
-Fast-forward
- CLAUDE.md                                      | 49 ++++++++++++++++++++++++++
- ops-service/public/manual-facebook.html        |  5 +--
- ops-service/server.js                          |  2 +-
- ops-service/src/manualFacebookCatalog.js       | 36 ++++++++++++++++---
- ops-service/test/manualFacebookCatalog.test.js | 27 +++++++++++++-
- 5 files changed, 111 insertions(+), 8 deletions(-)
+Already up to date.
 ++ git rev-parse HEAD
-+ NEW_HEAD=e45c61751d6038765f57dcf1834d0d3cdd674da4
++ NEW_HEAD=e0a20f5fdd9d67761c21116a4be8743cb05458b0
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -28,145 +20,16 @@ Already up to date.
 + chown -R 1000:1000 /srv/realitymanual-repo
 + LAST_BUILD_FILE=/root/ops-service-data/last-image-commit.txt
 ++ cat /root/ops-service-data/last-image-commit.txt
-+ LAST_BUILD_COMMIT=cb8468f288202dca7712aaba929455c7fc704b7c
++ LAST_BUILD_COMMIT=e45c61751d6038765f57dcf1834d0d3cdd674da4
 + NEEDS_REBUILD=1
-+ '[' -n cb8468f288202dca7712aaba929455c7fc704b7c ']'
-+ git cat-file -e 'cb8468f288202dca7712aaba929455c7fc704b7c^{commit}'
-++ git diff --name-only cb8468f288202dca7712aaba929455c7fc704b7c e45c61751d6038765f57dcf1834d0d3cdd674da4 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
-+ '[' -z 'ops-service/server.js
-ops-service/src/manualFacebookCatalog.js' ']'
++ '[' -n e45c61751d6038765f57dcf1834d0d3cdd674da4 ']'
++ git cat-file -e 'e45c61751d6038765f57dcf1834d0d3cdd674da4^{commit}'
+++ git diff --name-only e45c61751d6038765f57dcf1834d0d3cdd674da4 e0a20f5fdd9d67761c21116a4be8743cb05458b0 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
++ '[' -z '' ']'
++ NEEDS_REBUILD=0
 + '[' 0 = 1 ']'
-+ '[' 1 = 0 ']'
-+ UPLOAD_DRAIN_WAITED=0
-+ UPLOAD_DRAIN_LIMIT=7200
-+ '[' -f /root/ops-service-data/db.sqlite ']'
-++ sqlite3 /root/ops-service-data/db.sqlite '
-    SELECT COUNT(*) FROM records
-    WHERE store_name='\''desktopUploaders'\''
-      AND COALESCE(json_extract(data,'\''$.revokedAt'\''),'\'''\'')='\'''\''
-      AND COALESCE(json_extract(data,'\''$.queuedCount'\''),0)>0
-      AND julianday(COALESCE(json_extract(data,'\''$.lastSeenAt'\''),'\''1970-01-01'\'')) > julianday('\''now'\'','\''-5 minutes'\'');
-  '
-+ ACTIVE_UPLOAD_QUEUE=0
-++ sqlite3 /root/ops-service-data/db.sqlite '
-    SELECT COUNT(*) FROM records
-    WHERE store_name='\''editorProjects'\''
-      AND (
-        COALESCE(json_extract(data,'\''$.sourcePreparationStatus'\''),'\'''\'') IN ('\''queued'\'','\''archiving'\'','\''compacting'\'')
-        OR COALESCE(json_extract(data,'\''$.browserPreviewStatus'\''),'\'''\'') IN ('\''pending'\'','\''running'\'')
-        OR COALESCE(json_extract(data,'\''$.transcriptionStatus'\''),'\'''\'')='\''running'\''
-        OR (
-          COALESCE(json_extract(data,'\''$.renderStatus'\''),'\'''\'') IN ('\''queued'\'','\''running'\'')
-          AND COALESCE(json_extract(data,'\''$.automaticRenderStartedAt'\''),'\'''\'')='\'''\''
-        )
-        OR COALESCE(json_extract(data,'\''$.clipInsertStatus'\''),'\'''\'')='\''preparing'\''
-      );
-  '
-+ ACTIVE_EDITOR_PROCESSING=0
-++ sqlite3 /root/ops-service-data/db.sqlite '
-    SELECT COUNT(*) FROM records
-    WHERE store_name='\''editorCloudIntake'\''
-      AND json_extract(data,'\''$.cloudQueueStatus'\'')='\''preparing'\'';
-  '
-+ ACTIVE_CLOUD_INTAKE=0
-++ sqlite3 /root/ops-service-data/db.sqlite '
-    SELECT COUNT(*) FROM records
-    WHERE store_name='\''pieces'\''
-      AND json_extract(data,'\''$.stage'\'')='\''in_production'\''
-      AND json_extract(data,'\''$.finalBuildStatus'\'') IN ('\''pending'\'','\''running'\'');
-  '
-+ ACTIVE_FINAL_BUILD=0
-++ sqlite3 /root/ops-service-data/db.sqlite '
-    SELECT COUNT(*) FROM records
-    WHERE store_name='\''pieces'\''
-      AND json_extract(data,'\''$.facebookPublishStatus'\'')='\''running'\'';
-  '
-+ ACTIVE_FACEBOOK_PUBLISH=0
 + '[' 0 = 0 ']'
-+ '[' 0 = 0 ']'
-+ '[' 0 = 0 ']'
-+ '[' 0 = 0 ']'
-+ '[' 0 = 0 ']'
-+ break
-+ docker tag rm-ops-service rm-ops-service:previous
-+ docker build -t rm-ops-service ./ops-service
-#0 building with "default" instance using docker driver
-
-#1 [internal] load build definition from Dockerfile
-#1 transferring dockerfile: 2.04kB done
-#1 DONE 0.0s
-
-#2 [internal] load metadata for docker.io/library/node:22-slim
-#2 DONE 0.2s
-
-#3 [internal] load .dockerignore
-#3 transferring context: 136B done
-#3 DONE 0.0s
-
-#4 [ 1/10] FROM docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
-#4 resolve docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 0.0s done
-#4 DONE 0.0s
-
-#5 [internal] load build context
-#5 transferring context: 388.52kB 0.0s done
-#5 DONE 0.0s
-
-#6 [ 2/10] RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip make g++ git ca-certificates openssh-client ffmpeg     && update-ca-certificates     && python3 -m pip install --break-system-packages --no-cache-dir yt-dlp==2026.8.19     && rm -rf /var/lib/apt/lists/*
-#6 CACHED
-
-#7 [ 3/10] WORKDIR /app
-#7 CACHED
-
-#8 [ 4/10] COPY package.json ./
-#8 CACHED
-
-#9 [ 5/10] RUN npm install --omit=dev
-#9 CACHED
-
-#10 [ 6/10] COPY server.js ./
-#10 DONE 0.1s
-
-#11 [ 7/10] COPY src ./src
-#11 DONE 0.0s
-
-#12 [ 8/10] COPY public ./public
-#12 DONE 0.1s
-
-#13 [ 9/10] RUN mkdir -p /data /repo /home/node/.ssh && chown -R node:node /app /data /repo /home/node/.ssh && chmod 700 /home/node/.ssh
-#13 DONE 15.7s
-
-#14 [10/10] RUN printf 'Host host.docker.internal\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n' > /home/node/.ssh/config     && chown node:node /home/node/.ssh/config && chmod 600 /home/node/.ssh/config
-#14 DONE 0.3s
-
-#15 exporting to image
-#15 exporting layers
-#15 exporting layers 3.1s done
-#15 exporting manifest sha256:224db9d32eaedd78a6046b02f1baeeab6f300e9059af6f27a29647fb408c909c 0.0s done
-#15 exporting config sha256:2f37dcde0ab1e800fefc8888d69babdc8c3b5065114d1784a3db851b8aa5b89f 0.0s done
-#15 exporting attestation manifest sha256:d20edd727ece495dc02fb99e6492eef4628f371fd262f06288aeff4492748f68 0.0s done
-#15 exporting manifest list sha256:4b37685e98e3cb1db8a69934013e37bf212544120ed50ca8dd9bbd08db4a8123 0.0s done
-#15 naming to docker.io/library/rm-ops-service:latest done
-#15 unpacking to docker.io/library/rm-ops-service:latest
-#15 unpacking to docker.io/library/rm-ops-service:latest 1.3s done
-#15 DONE 4.6s
-+ docker stop rm-ops-service
-rm-ops-service
-+ docker rm rm-ops-service
-rm-ops-service
-+ docker run -d --name rm-ops-service --restart unless-stopped -p 127.0.0.1:4001:4001 --add-host=host.docker.internal:host-gateway -v /root/ops-service-data:/data -v /root/realitymanual-backend-data:/store-data:ro -v /srv/realitymanual-repo:/repo -v /root/pm-ssh-key/pm_host_access:/home/node/.ssh/id_ed25519:ro --env-file /root/realitymanual-repo/ops-service/.env rm-ops-service
-870f0a38b5bb7ea80422d78090afaa232633b3bf96b97353df435751c29e692c
-+ echo e45c61751d6038765f57dcf1834d0d3cdd674da4
-++ git -C /root/realitymanual-repo rev-parse --short HEAD
-+ echo 'rm-ops-service redeployed at e45c617'
-rm-ops-service redeployed at e45c617
-+ docker image prune -f
-Deleted Images:
-untagged: sha256:36ae57157a9e7f86200481494d3e82c9ea2bc0c44911897aa8dabecd4c5109dc
-deleted: sha256:36ae57157a9e7f86200481494d3e82c9ea2bc0c44911897aa8dabecd4c5109dc
-deleted: sha256:af715ead88398ec5c41edeaaabffee0b2b90ec5a224da8a6a2b59e801a242103
-deleted: sha256:12cb056b7bfb074d168f02307e6f93d39029118bb68db675728f11990ac21e2b
-
-Total reclaimed space: 15.67kB
-+ docker builder prune -f --max-used-space 8GB
-Total:	0B
++ echo 'no backend changes between e45c61751d6038765f57dcf1834d0d3cdd674da4 and e0a20f5fdd9d67761c21116a4be8743cb05458b0 — already live via git pull, skipping rebuild/restart'
+no backend changes between e45c61751d6038765f57dcf1834d0d3cdd674da4 and e0a20f5fdd9d67761c21116a4be8743cb05458b0 — already live via git pull, skipping rebuild/restart
++ exit 0
 ssh exit code: 0
