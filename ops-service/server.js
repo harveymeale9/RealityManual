@@ -233,6 +233,11 @@ db.exec(
   '  codex_session_id TEXT,' +
   '  updated_at TEXT NOT NULL' +
   ');' +
+  'CREATE TABLE IF NOT EXISTS mail_work_session (' +
+  '  id INTEGER PRIMARY KEY CHECK (id = 1),' +
+  '  codex_session_id TEXT,' +
+  '  updated_at TEXT NOT NULL' +
+  ');' +
   'CREATE TABLE IF NOT EXISTS voice_preferences (' +
   '  id INTEGER PRIMARY KEY CHECK (id = 1),' +
   "  selected_agent TEXT NOT NULL DEFAULT 'codex'," +
@@ -387,6 +392,11 @@ const stmts = {
   getVoiceSession: db.prepare('SELECT codex_session_id FROM voice_session WHERE id = 1'),
   upsertCodexSession: db.prepare(
     'INSERT INTO voice_session (id, codex_session_id, updated_at) VALUES (1, ?, ?) ' +
+    'ON CONFLICT(id) DO UPDATE SET codex_session_id = excluded.codex_session_id, updated_at = excluded.updated_at'
+  ),
+  getMailWorkSession: db.prepare('SELECT codex_session_id FROM mail_work_session WHERE id = 1'),
+  upsertMailWorkSession: db.prepare(
+    'INSERT INTO mail_work_session (id, codex_session_id, updated_at) VALUES (1, ?, ?) ' +
     'ON CONFLICT(id) DO UPDATE SET codex_session_id = excluded.codex_session_id, updated_at = excluded.updated_at'
   ),
   clearVoiceSession: db.prepare('DELETE FROM voice_session WHERE id = 1'),
@@ -5617,12 +5627,20 @@ function drainVoiceQueue() {
     });
 }
 
+function voiceSessionFor(row) {
+  const privateMailWork = row && row.notification_kind === 'mail_work';
+  return privateMailWork
+    ? { get: stmts.getMailWorkSession, upsert: stmts.upsertMailWorkSession, ownerKey: 'mail-support' }
+    : { get: stmts.getVoiceSession, upsert: stmts.upsertCodexSession, ownerKey: 'project-manager' };
+}
+
 // Codex's host-side durable journal lets this reconnect after a service
 // restart, in place of the old blind
 // "completion status unknown" bounce.
 async function recoverAgentVoiceMessage(id) {
   const row = stmts.getVoiceMessage.get(id);
   if (!row) return;
+  const session = voiceSessionFor(row);
   videoEditor.markManualRevisionRunningByVoiceMessage(id);
   let activity;
   try { activity = row.activity_log ? JSON.parse(row.activity_log) : []; } catch (e) { activity = []; }
@@ -5657,7 +5675,7 @@ async function recoverAgentVoiceMessage(id) {
     return;
   }
   if (result.sessionId) {
-    stmts.upsertCodexSession.run(result.sessionId, now);
+    session.upsert.run(result.sessionId, now);
   }
   if (result.ok) {
     if (result.replyAttachments && result.replyAttachments.length) {
@@ -5703,7 +5721,8 @@ async function processVoiceMessage(id, mode, text, agent, imagePaths, attachment
   if (!stmts.startVoiceMessage.run(runnerStartedAt, runnerStartedAt, id).changes) return;
   syncEditorManualRevision(id);
   agent = normalizeVoiceAgent(agent);
-  const sessionRow = stmts.getVoiceSession.get();
+  const session = voiceSessionFor(stmts.getVoiceMessage.get(id));
+  const sessionRow = session.get.get();
   const sessionId = sessionRow && sessionRow.codex_session_id;
   // Do not spend context on this for unrelated operational turns. When the
   // message is actually about developing content, Project Manager Codex
@@ -5739,7 +5758,7 @@ async function processVoiceMessage(id, mode, text, agent, imagePaths, attachment
     return codexRunner.runCodex({
       prompt: (resumeId ? '' : buildSystemPromptForSession(null) + '\n\n') + prompt,
       sessionId: resumeId,
-      ownerKey: 'project-manager',
+      ownerKey: session.ownerKey,
       runKey: id,
       onActivity: onActivity,
       onEarlyAck: onEarlyAck,
@@ -5770,7 +5789,7 @@ async function processVoiceMessage(id, mode, text, agent, imagePaths, attachment
     const promptTooLong = /prompt is too long|prompt too long|context.{0,20}(window|length).{0,20}(exceed|too long)/i.test(result.error || '');
     if (!result.ok && sessionId && (missingSession || writerConflict || promptTooLong)) {
       console.error('voice ' + agent + ' session ' + sessionId + ' cannot be resumed, starting fresh:', result.error);
-      stmts.upsertCodexSession.run(null, new Date().toISOString());
+      session.upsert.run(null, new Date().toISOString());
       onActivity(writerConflict
         ? '— previous Codex writer was still attached; isolated it and started a clean session —'
         : promptTooLong
@@ -5787,7 +5806,7 @@ async function processVoiceMessage(id, mode, text, agent, imagePaths, attachment
     return;
   }
   if (result.sessionId) {
-    stmts.upsertCodexSession.run(result.sessionId, now);
+    session.upsert.run(result.sessionId, now);
   }
   if (!result.ok) {
     stmts.finishVoiceMessage.run('error', null, String(result.error || 'unknown error').slice(0, 2000), now, id);
@@ -6098,7 +6117,7 @@ app.post('/api/voice/messages/:id/cancel', async function (req, res) {
   syncEditorManualRevision(row.id);
   try {
     if (row.status === 'running') {
-      await codexRunner.cancelCodexRun({ runKey: row.id, ownerKey: 'project-manager' });
+      await codexRunner.cancelCodexRun({ runKey: row.id, ownerKey: voiceSessionFor(row).ownerKey });
     }
   } catch (error) {
     console.error('voice cancellation cleanup failed:', error.message);
