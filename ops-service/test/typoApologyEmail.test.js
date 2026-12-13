@@ -9,7 +9,8 @@ test('personalizes first name and keeps the corrected image after the missing wo
   assert.equal(email.subject, 'An Unfortunate Typo');
   assert.match(email.textBody, /^Hey Harvey,/);
   assert.doesNotMatch(email.textBody, /Hey Harvey Example/);
-  assert.match(email.textBody, /every copy of The Reality Manual sent out so far/);
+  assert.match(email.textBody, /I've recently discovered that a small number of early copies of The Reality Manual contain an unfortunate misprint on page three, and I'm reaching out to you personally as you received one of the affected copies\./);
+  assert.doesNotMatch(email.textBody, /every copy/i);
   assert.match(email.htmlBody, /background:#0e0b07/);
   assert.ok(email.htmlBody.indexOf('cid:page-three-missing-word') > email.htmlBody.indexOf('importance.'));
   assert.doesNotMatch(email.htmlBody, /realitymanual\.com|preheader|PREVIEW ONLY/);

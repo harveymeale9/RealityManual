@@ -21,7 +21,7 @@ function render(firstName) {
   const hello = greeting(firstName);
   const paragraphs = [
     hello,
-    "I've recently discovered that every copy of The Reality Manual sent out so far contains an unfortunate misprint on page three, and I'm reaching out to you personally because your copy is among them.",
+    "I've recently discovered that a small number of early copies of The Reality Manual contain an unfortunate misprint on page three, and I'm reaching out to you personally as you received one of the affected copies.",
     'Despite the countless hours spent writing, editing and proofreading the book, a rather important word somehow managed to escape the final manuscript. This was entirely my oversight.',
     'So if that paragraph left you hanging, the missing word is, somewhat ironically, "importance."',
     '[Image: the missing word highlighted on page three]',
