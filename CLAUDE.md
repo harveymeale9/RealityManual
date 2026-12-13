@@ -25618,3 +25618,21 @@ audit. Removing ordinary caches alone cannot reach Harvey's 30–40 GiB
 target: roughly 38–48 GiB must be released, which requires a deliberate
 retention/offload policy for Content Studio media and the separate service's
 runtime/session archives, with verified remote copies before local removal.
+
+## n8n retired from this VPS (2026-12-13)
+
+Harvey confirmed n8n is no longer used here and explicitly requested its
+removal. The sole `n8n` container was stopped and removed, its isolated
+`n8n_data` Docker volume and `n8nio/n8n:latest` image were removed, and the
+separate `/root/.n8n` directory was deleted. The `n8n.tattoogrowth.co`
+nginx site and its dedicated certificate were removed; the unused dedicated
+`n8n.inkagent.io` certificate was also removed. These n8n workflow databases,
+files and credentials were not backed up and are not recoverable from this
+VPS. No Reality Manual or other running application container, database,
+repository, or certificate was removed. nginx configuration test passed,
+the remaining four containers stayed up, the Content Studio root and local
+`/api/health` returned 200, and the storefront API health returned 200.
+Disk usage fell from 78 GiB to 72 GiB on the 96 GiB filesystem, with free
+space increasing from 19 GiB to 25 GiB. n8n retirement alone does not meet
+the requested 30–40 GiB used target; that requires the separate media and
+other-service retention review described above.
