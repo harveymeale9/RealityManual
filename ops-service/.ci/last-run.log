@@ -8,17 +8,16 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   8775ca7..20b87f7  main       -> origin/main
+   20b87f7..deb72a4  main       -> origin/main
 + git merge --ff-only origin/main
-Updating 8775ca7..20b87f7
+Updating 20b87f7..deb72a4
 Fast-forward
- frontend/iloveyou/index.html              |   4 +-
- ops-service/.ci/last-run.log              | 168 ++++--------------------------
- ops-service/scripts/typoApologyEmail.js   |   2 +-
- ops-service/test/typoApologyEmail.test.js |   3 +-
- 4 files changed, 26 insertions(+), 151 deletions(-)
+ ops-service/.ci/last-run.log           |  26 +++----
+ ops-service/scripts/sendTypoApology.js | 138 +++++++++++++++++++++++++++++++++
+ 2 files changed, 149 insertions(+), 15 deletions(-)
+ create mode 100644 ops-service/scripts/sendTypoApology.js
 ++ git rev-parse HEAD
-+ NEW_HEAD=20b87f797a5b035e283f280af3ecd5b47ddfe7f4
++ NEW_HEAD=deb72a4f0b633234ef7e32bd6a1f8937ac217aa5
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -31,12 +30,12 @@ Already up to date.
 + NEEDS_REBUILD=1
 + '[' -n 94763dd18b7558621b9a259ef409b39b48fb14b4 ']'
 + git cat-file -e '94763dd18b7558621b9a259ef409b39b48fb14b4^{commit}'
-++ git diff --name-only 94763dd18b7558621b9a259ef409b39b48fb14b4 20b87f797a5b035e283f280af3ecd5b47ddfe7f4 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
+++ git diff --name-only 94763dd18b7558621b9a259ef409b39b48fb14b4 deb72a4f0b633234ef7e32bd6a1f8937ac217aa5 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
 + '[' -z '' ']'
 + NEEDS_REBUILD=0
 + '[' 0 = 1 ']'
 + '[' 0 = 0 ']'
-+ echo 'no backend changes between 94763dd18b7558621b9a259ef409b39b48fb14b4 and 20b87f797a5b035e283f280af3ecd5b47ddfe7f4 — already live via git pull, skipping rebuild/restart'
-no backend changes between 94763dd18b7558621b9a259ef409b39b48fb14b4 and 20b87f797a5b035e283f280af3ecd5b47ddfe7f4 — already live via git pull, skipping rebuild/restart
++ echo 'no backend changes between 94763dd18b7558621b9a259ef409b39b48fb14b4 and deb72a4f0b633234ef7e32bd6a1f8937ac217aa5 — already live via git pull, skipping rebuild/restart'
+no backend changes between 94763dd18b7558621b9a259ef409b39b48fb14b4 and deb72a4f0b633234ef7e32bd6a1f8937ac217aa5 — already live via git pull, skipping rebuild/restart
 + exit 0
 ssh exit code: 0
