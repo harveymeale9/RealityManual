@@ -7,8 +7,9 @@ const { spawnSync } = require('child_process');
 const { pipeline } = require('stream/promises');
 
 const FINAL_SUFFIX = '-final';
-const MIN_SHORT_WIDTH = 1080;
+const MIN_SHORT_WIDTH = 720;
 const MIN_LONG_HEIGHT = 1080;
+const MIN_ARCHIVE_BIT_RATE = 650000;
 
 // These five R2 objects were independently probed on 13 December 2026.
 // The size is part of the key so a replacement is probed again.
@@ -22,13 +23,13 @@ const verifiedR2 = new Map([
 
 function videoDimensions(file) {
   const result = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0',
-    '-show_entries', 'stream=width,height,codec_name', '-of', 'json', file],
+    '-show_entries', 'stream=width,height,codec_name,bit_rate', '-of', 'json', file],
   { encoding: 'utf8', timeout: 20000, maxBuffer: 128 * 1024 });
   if (result.status !== 0) return null;
   try {
     const stream = JSON.parse(result.stdout).streams[0];
     if (stream.codec_name !== 'h264' || !stream.width || !stream.height) return null;
-    return { width: stream.width, height: stream.height };
+    return { width: stream.width, height: stream.height, bitRate: Number(stream.bit_rate) || 0 };
   } catch (_) { return null; }
 }
 
@@ -37,7 +38,9 @@ function acceptable(piece, dimensions) {
   const kind = String(piece.contentType || piece.type || '');
   if (kind === 'longform') return dimensions.width >= 1920 && dimensions.height >= MIN_LONG_HEIGHT;
   if (kind === 'short' || kind === 'long_short' || kind === 'ultra_short') {
-    return dimensions.width >= MIN_SHORT_WIDTH && dimensions.height >= 1920;
+    return dimensions.width >= 1080 && dimensions.height >= 1920 ||
+      dimensions.width >= MIN_SHORT_WIDTH && dimensions.height >= 1280 &&
+      dimensions.bitRate >= MIN_ARCHIVE_BIT_RATE;
   }
   return false;
 }
@@ -92,6 +95,7 @@ function setup(options) {
       if (stat.isFile() && stat.size > 0) {
         const dimensions = videoDimensions(local);
         if (acceptable(piece, dimensions)) best = { kind: 'local', sizeBytes: stat.size,
+          sourceLabel: 'Finished master',
           width: dimensions.width, height: dimensions.height, path: local };
       }
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -101,11 +105,34 @@ function setup(options) {
         const dimensions = await inspectR2(piece, remote);
         if (acceptable(piece, dimensions)) {
           const contender = { kind: 'r2', key: remote.key, sizeBytes: remote.sizeBytes,
+            sourceLabel: 'Finished master',
             width: dimensions.width, height: dimensions.height };
           if (!best || contender.width * contender.height > best.width * best.height ||
               contender.width * contender.height === best.width * best.height && contender.sizeBytes > best.sizeBytes) best = contender;
         }
       } catch (error) { console.error('[manual-facebook] Media inspection failed for', piece.id, error.message); }
+    }
+    // The normal publish-ready object was historically purged 14 days after
+    // release. A separate, size-verified backup retained Facebook's finished
+    // Reel rendition. Offer only its genuinely usable 720p+ copies, never
+    // the 360p archive or an unedited Editor camera original.
+    if (r2.configured && piece.facebookVideoId && piece.contentType !== 'longform' &&
+        (!best || best.width < 1080)) {
+      const key = 'facebook-repost/2026-11-17/' + piece.id + '.mp4';
+      try {
+        const remote = await r2.headKey(key);
+        const dimensions = await inspectR2(piece, remote);
+        if (acceptable(piece, dimensions)) {
+          const contender = { kind: 'r2', key: remote.key, sizeBytes: remote.sizeBytes,
+            sourceLabel: 'Facebook 720p archive',
+            width: dimensions.width, height: dimensions.height };
+          if (!best || contender.width * contender.height > best.width * best.height ||
+              contender.width * contender.height === best.width * best.height && contender.sizeBytes > best.sizeBytes) best = contender;
+        }
+      } catch (error) {
+        if (error.$metadata?.httpStatusCode !== 404 && error.name !== 'NotFound')
+          console.error('[manual-facebook] Reel backup unavailable for', piece.id, error.message);
+      }
     }
     return best;
   }
@@ -126,6 +153,7 @@ function setup(options) {
       return { id: piece.id, title, description: title + (body ? '\n\n' + body : ''),
         contentType: piece.contentType, postedAt: piece.postedAt, views: score.views == null ? null : score.views,
         width: source.width, height: source.height, sizeBytes: source.sizeBytes,
+        sourceLabel: source.sourceLabel,
         downloadUrl: '/api/manual-facebook/posts/' + piece.id + '/download' };
     }));
     return inspected.filter(Boolean).sort(function (a, b) {

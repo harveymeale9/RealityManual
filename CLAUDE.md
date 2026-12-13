@@ -25571,3 +25571,25 @@ post is made. Because the daily list requires old HD masters, the former
 this increases R2 storage use but prevents future eligible videos silently
 disappearing. Already-purged masters are not recreated from low-quality
 reposts or unedited Editor originals.
+
+## Manual Facebook library: surviving Reel archive (2026-12-13)
+
+The initial 1080p-only portrait gate omitted most Live shorts despite Harvey
+explicitly asking for both formats. The R2 `facebook-repost/2026-11-17/`
+safety archive contains finished Facebook-delivered portrait videos, though
+the older `publish-ready` masters have already expired. Audited its current
+objects by R2 size and H.264 ffprobe, and visually checked low-bitrate 720p
+samples for readable captions and acceptable phone playback. Three newer
+Facebook videos missing from the November snapshot were retrieved from their
+existing Facebook source and preserved under the same private archive prefix;
+their R2 sizes and video properties were verified. These are archival copies,
+not new posts or renders.
+
+The catalog now falls back to a verified 720×1280 archive copy for a Live Reel
+when an HD master is unavailable, provided its video bitrate is at least
+650 kbps. It still prefers a surviving 1080p finished master and excludes
+360p copies, uncertain files, and unedited camera originals. The page labels
+each fallback as the best surviving Facebook copy, so it does not claim
+master quality. Landscape long-form remains strictly at least 1080p. This
+expands the daily list to 24 shorts and five long-form videos at the time
+of audit. Scores remain cross-platform measured views and are directional.

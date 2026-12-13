@@ -2069,7 +2069,7 @@ app.get('/api/manual-facebook/posts', requireAuth, async function (req, res) {
   try {
     res.set('Cache-Control', 'no-store').json({ posts: await manualFacebookCatalog.list(),
       ranking: 'Measured views across connected platforms, highest first; platform view definitions differ.',
-      quality: 'Only verified H.264 finished videos at 1080p or better are included.' });
+      quality: 'Finished long-form masters are at least 1080p. Portrait Reels are at least 720×1280 with a checked video bitrate; 360p copies are excluded.' });
   } catch (error) {
     console.error('[manual-facebook] Catalog unavailable:', error.message);
     res.status(503).json({ error: 'catalog_unavailable' });

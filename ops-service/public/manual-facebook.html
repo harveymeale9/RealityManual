@@ -33,7 +33,7 @@
     <div><h1>Facebook post library</h1><p>Finished, quality-checked videos. Best measured performers first.</p></div>
     <a href="/">Content Studio</a>
   </header>
-  <div class="hint"><p>Pick a video, download it, then copy its Facebook description. The title is already the first line. Performance ranking uses measured views across connected platforms, so counts are directional rather than perfectly comparable. Only finished H.264 video at 1080p or higher appears here.</p></div>
+  <div class="hint"><p>Pick a video, download it, then copy its Facebook description. The title is already the first line. Performance ranking uses measured views across connected platforms, so counts are directional rather than perfectly comparable. Long-form masters are at least 1080p. Reels are the best finished copies still available, at least 720×1280; the 720p Facebook archives are labelled below.</p></div>
   <div class="status" id="status">Loading verified videos…</div>
   <main id="posts"></main>
   <script>
@@ -59,7 +59,8 @@
         const format = post.contentType === 'longform' ? 'Long-form' : 'Short / Reel';
         meta.textContent = format + ' · ' + post.width + '×' + post.height + ' · ' +
           (post.views == null ? 'Views unavailable' : post.views.toLocaleString() + ' measured views') + ' · ' +
-          (post.sizeBytes / 1048576).toFixed(0) + ' MB';
+          (post.sizeBytes / 1048576).toFixed(0) + ' MB' +
+          (post.sourceLabel === 'Facebook 720p archive' ? ' · Best surviving Facebook copy' : ' · Finished master');
         const description = document.createElement('div'); description.className = 'description'; description.textContent = post.description;
         const actions = document.createElement('div'); actions.className = 'actions';
         const download = document.createElement('a'); download.className = 'download';
