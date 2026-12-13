@@ -69,6 +69,7 @@ const rangeResponse = require('./src/rangeResponse');
 const kanbanBackupService = require('./src/kanbanBackupService');
 const pieceTextBackupsService = require('./src/pieceTextBackups');
 const contentAnalyticsService = require('./src/contentAnalyticsService');
+const manualFacebookCatalogService = require('./src/manualFacebookCatalog');
 const youtubeClickthrough = require('./src/youtubeClickthrough');
 const longformProfitEstimate = require('./src/longformProfitEstimate');
 const tiktokPublicMetrics = require('./src/tiktokPublicMetrics');
@@ -1792,6 +1793,9 @@ const contentAnalytics = contentAnalyticsService.setup(db, {
   }
 });
 contentAnalytics.start();
+const manualFacebookCatalog = manualFacebookCatalogService.setup({
+  dataDir: DATA_DIR, listPieces: storedPieces, analytics: contentAnalytics, r2: r2Storage
+});
 
 // Hourly host-filesystem guard. The container's root overlay reports the
 // underlying VPS filesystem capacity, so this catches Docker growth and all
@@ -2060,6 +2064,32 @@ app.put('/api/reports/refunds/:id/note', requireAuth, function (req, res) {
 app.get('/api/reports/content-analytics', requireAuth, function (req, res) {
   res.set('Cache-Control', 'no-store');
   res.json(contentAnalytics.dashboard());
+});
+app.get('/api/manual-facebook/posts', requireAuth, async function (req, res) {
+  try {
+    res.set('Cache-Control', 'no-store').json({ posts: await manualFacebookCatalog.list(),
+      ranking: 'Measured views across connected platforms, highest first; platform view definitions differ.',
+      quality: 'Only verified H.264 finished videos at 1080p or better are included.' });
+  } catch (error) {
+    console.error('[manual-facebook] Catalog unavailable:', error.message);
+    res.status(503).json({ error: 'catalog_unavailable' });
+  }
+});
+app.get('/api/manual-facebook/posts/:id/download', requireAuth, async function (req, res) {
+  try {
+    if (!isValidId(req.params.id)) return res.status(404).end();
+    const piece = getPieceRecord(req.params.id);
+    const source = await manualFacebookCatalog.downloadSource(req.params.id);
+    if (!piece || !source) return res.status(404).end();
+    const filename = String(piece.title || 'video').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 100) + '.mp4';
+    res.set('Cache-Control', 'no-store');
+    if (source.kind === 'local') return res.download(source.path, filename);
+    const url = await r2Storage.signedGetUrl(source.key, 15 * 60, filename);
+    return res.redirect(302, url);
+  } catch (error) {
+    console.error('[manual-facebook] Download unavailable:', req.params.id, error.message);
+    res.status(503).end();
+  }
 });
 app.get('/api/reports/youtube-clickthrough', requireAuth, function (req, res) {
   try {
@@ -3052,28 +3082,10 @@ async function sendArchivedPublishMedia(req, res, piece) {
 }
 
 async function purgeExpiredPublishedMedia() {
-  if (!r2Storage.configured) return { removed: 0 };
-  const cutoff = Date.now() - R2_PUBLISHED_RETENTION_DAYS * 24 * 60 * 60 * 1000;
-  let removed = 0;
-  for (const row of stmts.getAll.all('pieces')) {
-    const piece = recordConcurrency.decodeRow(row);
-    const publishedAt = Date.parse(piece && piece.postedAt || '');
-    if (!piece || piece.stage !== 'live' || piece.storageStatus !== 'ready' || !piece.storageObjectKey ||
-        (Array.isArray(piece.publishRetryDestinations) && piece.publishRetryDestinations.length) ||
-        !Number.isFinite(publishedAt) || publishedAt > cutoff) continue;
-    try {
-      await r2Storage.deleteKey(piece.storageObjectKey);
-      piece.storageStatus = 'released';
-      piece.storageDeletedAt = new Date().toISOString();
-      piece.storageError = '';
-      savePieceRecord(piece);
-      removed++;
-    } catch (error) {
-      piece.storageError = String(error.message || error).slice(0, 500);
-      savePieceRecord(piece);
-    }
-  }
-  return { removed: removed };
+  // The owner's manual Facebook catalog needs the actual HD finished master
+  // after its original publishing date. Never expire live publish-ready media
+  // merely because the old queue-retention window elapsed.
+  return { removed: 0 };
 }
 
 // Editor -> Content Production handoff. Raw upload already created the video

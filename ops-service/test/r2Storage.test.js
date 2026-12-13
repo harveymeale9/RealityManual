@@ -146,6 +146,7 @@ test('R2 uploads are multipart, verified by size, downloadable and privately sig
     getSignedUrl: async function (_client, cmd, options) {
       assert.equal(cmd.input.Key, 'publish-ready/piece-1/final.mp4');
       assert.equal(options.expiresIn, 604800);
+      assert.equal(cmd.input.ResponseContentDisposition, 'attachment; filename="video.mp4"');
       return 'https://signed.example/video';
     }
   });
@@ -156,7 +157,7 @@ test('R2 uploads are multipart, verified by size, downloadable and privately sig
   assert.equal(uploadInput.params.Key, 'publish-ready/piece-1/final.mp4');
   assert.equal(uploaded.sizeBytes, 4096);
   assert.equal(uploaded.etag, 'etag-1');
-  assert.equal(await storage.signedGetUrl(uploaded.key, 9999999), 'https://signed.example/video');
+  assert.equal(await storage.signedGetUrl(uploaded.key, 9999999, 'video.mp4'), 'https://signed.example/video');
   const downloaded = await storage.downloadKey(uploaded.key, destination);
   assert.equal(downloaded.sizeBytes, 4096);
   assert.deepEqual(fs.readFileSync(destination), fs.readFileSync(source));

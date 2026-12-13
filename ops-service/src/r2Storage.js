@@ -312,10 +312,16 @@ function setup(options) {
     };
   }
 
-  async function signedGetUrl(key, expiresInSeconds) {
+  async function signedGetUrl(key, expiresInSeconds, downloadName) {
     requireConfigured();
     const expiresIn = Math.max(60, Math.min(7 * 24 * 60 * 60, Math.round(Number(expiresInSeconds) || 3600)));
-    return signUrl(client, new commandTypes.GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: expiresIn });
+    const input = { Bucket: bucket, Key: key };
+    if (downloadName) {
+      const safeName = clean(downloadName, 180).replace(/[^A-Za-z0-9._-]/g, '_');
+      if (!safeName) throw new Error('Invalid download filename.');
+      input.ResponseContentDisposition = 'attachment; filename="' + safeName + '"';
+    }
+    return signUrl(client, new commandTypes.GetObjectCommand(input), { expiresIn: expiresIn });
   }
 
   async function deleteKey(key) {

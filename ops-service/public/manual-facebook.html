@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Facebook post library · Reality Manual</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #07110d; color: #eaf4ed; }
+    * { box-sizing: border-box; }
+    body { margin: 0 auto; max-width: 1000px; padding: 24px 18px 80px; }
+    h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); margin: 0 0 6px; }
+    p { color: #a9bdb0; margin: 6px 0 18px; }
+    a { color: #70f6a6; }
+    .top { display: flex; justify-content: space-between; align-items: start; gap: 20px; }
+    .hint { border: 1px solid #305541; background: #102219; border-radius: 12px; padding: 14px 16px; margin: 20px 0; }
+    .hint p { margin: 0; }
+    .status { color: #b4cdbb; margin: 18px 0; }
+    .post { border: 1px solid #2a4635; border-radius: 14px; background: #0c1911; padding: 20px; margin: 16px 0; }
+    .heading { display: flex; gap: 14px; align-items: baseline; }
+    .rank { color: #70f6a6; font-weight: 800; min-width: 2.5em; }
+    h2 { font-size: 1.25rem; margin: 0; line-height: 1.3; }
+    .meta { color: #91aa98; font-size: .9rem; margin: 8px 0 14px 2.5em; }
+    .description { white-space: pre-wrap; overflow-wrap: anywhere; background: #07110d; border: 1px solid #233b2c; border-radius: 9px; padding: 13px; max-height: 210px; overflow: auto; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    button, .download { cursor: pointer; border: 1px solid #66d795; border-radius: 9px; background: #70f6a6; color: #07110d; font: 700 1rem system-ui, sans-serif; padding: 10px 14px; text-decoration: none; }
+    button.secondary { background: transparent; color: #70f6a6; }
+    button:focus-visible, a:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+    @media (max-width: 600px) { .top { display: block; } .meta { margin-left: 0; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div><h1>Facebook post library</h1><p>Finished, quality-checked videos. Best measured performers first.</p></div>
+    <a href="/">Content Studio</a>
+  </header>
+  <div class="hint"><p>Pick a video, download it, then copy its Facebook description. The title is already the first line. Performance ranking uses measured views across connected platforms, so counts are directional rather than perfectly comparable. Only finished H.264 video at 1080p or higher appears here.</p></div>
+  <div class="status" id="status">Loading verified videos…</div>
+  <main id="posts"></main>
+  <script>
+  (async function () {
+    const status = document.getElementById('status');
+    const container = document.getElementById('posts');
+    try {
+      const response = await fetch('/api/manual-facebook/posts', { credentials: 'same-origin', cache: 'no-store' });
+      if (response.status === 401) {
+        status.textContent = 'Please sign in to Content Studio, then reopen this page.';
+        return;
+      }
+      if (!response.ok) throw new Error('The video list is temporarily unavailable. Please refresh.');
+      const data = await response.json();
+      status.textContent = data.posts.length + ' verified video' + (data.posts.length === 1 ? '' : 's') + ' ready to download';
+      for (const [index, post] of data.posts.entries()) {
+        const card = document.createElement('article'); card.className = 'post';
+        const heading = document.createElement('div'); heading.className = 'heading';
+        const rank = document.createElement('span'); rank.className = 'rank'; rank.textContent = '#' + (index + 1);
+        const title = document.createElement('h2'); title.textContent = post.title;
+        heading.append(rank, title);
+        const meta = document.createElement('div'); meta.className = 'meta';
+        const format = post.contentType === 'longform' ? 'Long-form' : 'Short / Reel';
+        meta.textContent = format + ' · ' + post.width + '×' + post.height + ' · ' +
+          (post.views == null ? 'Views unavailable' : post.views.toLocaleString() + ' measured views') + ' · ' +
+          (post.sizeBytes / 1048576).toFixed(0) + ' MB';
+        const description = document.createElement('div'); description.className = 'description'; description.textContent = post.description;
+        const actions = document.createElement('div'); actions.className = 'actions';
+        const download = document.createElement('a'); download.className = 'download';
+        download.href = post.downloadUrl; download.textContent = 'Download highest-quality video';
+        const copy = document.createElement('button'); copy.className = 'secondary'; copy.type = 'button'; copy.textContent = 'Copy title + description';
+        copy.addEventListener('click', async function () {
+          try { await navigator.clipboard.writeText(post.description); copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy title + description'; }, 2000); }
+          catch (_) { copy.textContent = 'Copy failed — select the text above'; }
+        });
+        actions.append(download, copy); card.append(heading, meta, description, actions); container.append(card);
+      }
+    } catch (error) { status.textContent = error.message; }
+  })();
+  </script>
+</body>
+</html>
