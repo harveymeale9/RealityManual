@@ -7,7 +7,7 @@
 const fs = require('fs');
 const crypto = require('crypto');
 const Database = require('better-sqlite3');
-const { render } = require('./typoApologyEmail');
+const { render, renderUpcoming } = require('./typoApologyEmail');
 
 const mode = process.argv[2];
 if (!['--capture-rest', '--send', '--reconcile', '--status'].includes(mode)) throw new Error('Use --capture-rest, --send, --reconcile, or --status');
@@ -158,7 +158,7 @@ async function send() {
       continue;
     }
     const firstName=contact.properties?.first_name?.value || contact.first_name || '';
-    const message=render(firstName);
+    const message=inOriginalCohort ? render(firstName) : renderUpcoming(firstName);
     const result=await request('/emails','POST',{
       from:'Reality Manual Support <info@realitymanual.com>',
       to:[email],reply_to:'info@realitymanual.com',subject:message.subject,

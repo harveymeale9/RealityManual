@@ -17,18 +17,28 @@ function greeting(firstName) {
   return valid ? `Hey ${candidate},` : 'Hey,';
 }
 
-function render(firstName) {
+function render(firstName, audience = 'received') {
   const hello = greeting(firstName);
+  const upcoming = audience === 'upcoming';
+  if (!upcoming && audience !== 'received') throw new Error('Unknown apology audience');
   const paragraphs = [
     hello,
-    "I've recently discovered that a small number of early copies of The Reality Manual contain an unfortunate misprint on page three, and I'm reaching out to you personally as you received one of the affected copies.",
+    upcoming
+      ? "I've recently discovered that a small number of early copies of The Reality Manual contain an unfortunate misprint on page three. I'm reaching out before your copy arrives because it may be one of the affected copies."
+      : "I've recently discovered that a small number of early copies of The Reality Manual contain an unfortunate misprint on page three, and I'm reaching out to you personally as you received one of the affected copies.",
     'Despite the countless hours spent writing, editing and proofreading the book, a rather important word somehow managed to escape the final manuscript. This was entirely my oversight.',
-    'So if that paragraph left you hanging, the missing word is, somewhat ironically, "importance."',
+    upcoming
+      ? 'If you find that misprint when your copy arrives, the missing word is, somewhat ironically, "importance."'
+      : 'So if that paragraph left you hanging, the missing word is, somewhat ironically, "importance."',
     '[Image: the missing word highlighted on page three]',
-    "I'm genuinely quite devastated that this slipped through, particularly so early in the book. I can completely understand how an oversight of this nature, just three pages in, might leave you questioning the quality of the rest of the book.",
-    'The error has since been corrected, but please accept my sincerest apologies.',
+    upcoming
+      ? "I'm genuinely quite devastated that this slipped through, particularly so early in the book. I can completely understand if finding an oversight of this nature, just three pages in, makes you question the quality of the rest of the book."
+      : "I'm genuinely quite devastated that this slipped through, particularly so early in the book. I can completely understand how an oversight of this nature, just three pages in, might leave you questioning the quality of the rest of the book.",
+    upcoming ? 'Please accept my sincerest apologies.' : 'The error has since been corrected, but please accept my sincerest apologies.',
     "I want to make things right, and as a token of my appreciation for your early support, I'll be reaching back out to you personally in early 2027 with a personalized gift.",
-    "Thank you again for placing your trust in me and for being among the very first readers of The Reality Manual. Your support is something I don't take for granted.",
+    upcoming
+      ? "Thank you again for placing your trust in me and for being among the first people to order The Reality Manual. Your support is something I don't take for granted."
+      : "Thank you again for placing your trust in me and for being among the very first readers of The Reality Manual. Your support is something I don't take for granted.",
     'The Author,\nHarvey'
   ];
   const textBody = paragraphs.join('\n\n');
@@ -46,4 +56,6 @@ function render(firstName) {
   return { subject: SUBJECT, textBody, htmlBody, imageCid: IMAGE_CID };
 }
 
-module.exports = { render };
+function renderUpcoming(firstName) { return render(firstName, 'upcoming'); }
+
+module.exports = { render, renderUpcoming };

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { render } = require('../scripts/typoApologyEmail');
+const { render, renderUpcoming } = require('../scripts/typoApologyEmail');
 
 test('personalizes first name and keeps the corrected image after the missing word', () => {
   const email = render('Harvey Example');
@@ -23,4 +23,15 @@ test('uses plain Hey when first name is missing or unusable', () => {
     assert.match(email.textBody, /^Hey,\n/);
     assert.match(email.htmlBody, />Hey,</);
   }
+});
+
+test('upcoming-copy version does not imply receipt or corrected print-ready files', () => {
+  const email = renderUpcoming('Alex');
+  assert.match(email.textBody, /^Hey Alex,/);
+  assert.match(email.textBody, /before your copy arrives/);
+  assert.match(email.textBody, /If you find that misprint when your copy arrives/);
+  assert.doesNotMatch(email.textBody, /as you received|left you hanging|since been corrected|first readers/i);
+  assert.match(email.textBody, /The Author,\nHarvey$/);
+  assert.ok(email.htmlBody.indexOf('cid:page-three-missing-word') > email.htmlBody.indexOf('importance.'));
+  assert.equal(email.subject, 'An Unfortunate Typo');
 });
