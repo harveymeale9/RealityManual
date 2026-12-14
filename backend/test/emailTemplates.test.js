@@ -7,6 +7,7 @@ const {
   orderShippedEmail,
   orderRefundedEmail,
   reviewRequestEmail,
+  isTypoCohortContact,
 } = require('../src/services/emailTemplates');
 const { createResendClient } = require('../src/services/resendService');
 
@@ -118,6 +119,21 @@ test('review request uses the approved face-reveal email and retains unsubscribe
   assert.equal(eventualCustomerVersion.subject, 'Face Reveal!');
   assert.doesNotMatch(eventualCustomerVersion.html, /\{\{UNSUBSCRIBE_URL\}\}/);
   assert.match(eventualCustomerVersion.html, /order=order-1/);
+});
+
+test('face-reveal destination follows the verified typo contact tag', () => {
+  assert.equal(isTypoCohortContact({ properties: { typo: { value: 'yes' } } }), true);
+  assert.equal(isTypoCohortContact({ properties: { typo: 'yes' } }), true);
+  assert.equal(isTypoCohortContact({ properties: { typo_email_sent: { value: 'yes' } } }), false);
+  assert.equal(isTypoCohortContact({ properties: {} }), false);
+  const affected = reviewRequestEmail(order, { typoCohort: true });
+  const unaffected = reviewRequestEmail(order, { typoCohort: false });
+  assert.match(affected.html, /https:\/\/realitymanual\.com\/iloveyou\//);
+  assert.match(affected.text, /https:\/\/realitymanual\.com\/iloveyou\//);
+  assert.doesNotMatch(affected.html, /weloveyou/);
+  assert.match(unaffected.html, /https:\/\/realitymanual\.com\/weloveyou\//);
+  assert.match(unaffected.text, /https:\/\/realitymanual\.com\/weloveyou\//);
+  assert.doesNotMatch(unaffected.html, /iloveyou|\{\{READER_URL\}\}/);
 });
 
 test('customer-facing email content never contains an em dash', () => {

@@ -1,7 +1,7 @@
 const orderService = require('./orderService');
 const errorLogService = require('./errorLogService');
 const { resendClient, quantityBand } = require('./resendService');
-const { reviewRequestEmail } = require('./emailTemplates');
+const { reviewRequestEmail, isTypoCohortContact } = require('./emailTemplates');
 const { reviewRequestDueAt } = require('./reviewSchedule');
 
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -27,7 +27,8 @@ async function processReviewRequest(order, now = new Date()) {
       latest.review_request_email_sent_at || latest.review_request_skipped_at) return false;
 
   if (!String(process.env.MARKETING_POSTAL_ADDRESS || '').trim()) return false;
-  const email = reviewRequestEmail(latest, { postalAddress: process.env.MARKETING_POSTAL_ADDRESS });
+  const typoCohort = isTypoCohortContact(contact);
+  const email = reviewRequestEmail(latest, { postalAddress: process.env.MARKETING_POSTAL_ADDRESS, typoCohort });
   await resendClient.sendEmail({
     to: latest.email,
     ...email,

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reviewRequestDueAt } from '../src/reviewSchedule.js';
 import { reviewRoute } from '../src/review.js';
-import { reviewRequestEmail } from '../src/mail.js';
+import { reviewRequestEmail, isTypoCohortContact } from '../src/mail.js';
 import { dispatchedAt } from '../src/fulfillment.js';
 import { processDueReviewRequests } from '../src/reviewRequests.js';
 
@@ -13,6 +13,50 @@ test('active Worker review mail uses the face-reveal invitation', () => {
   assert.match(email.html, /realitymanual\.com\/iloveyou/);
   assert.match(email.html, /Unsubscribe from review emails/);
   assert.match(email.headers['List-Unsubscribe'], /order=sample-order/);
+});
+
+test('Resend typo property, not apology delivery status, selects the reader page', () => {
+  assert.equal(isTypoCohortContact({ properties: { typo: { value: 'yes' } } }), true);
+  assert.equal(isTypoCohortContact({ properties: { typo_email_sent: { value: 'yes' } } }), false);
+  const unaffected = reviewRequestEmail({ id: 'sample-order' }, { typoCohort: false });
+  assert.match(unaffected.html, /realitymanual\.com\/weloveyou\//);
+  assert.match(unaffected.text, /realitymanual\.com\/weloveyou\//);
+  assert.doesNotMatch(unaffected.html, /realitymanual\.com\/iloveyou/);
+});
+
+test('scheduled Face Reveal routes tagged and untagged purchasers to different pages', async () => {
+  const originalFetch = globalThis.fetch;
+  const order = { id: 'sample-order', email: 'reader@example.test', stripe_livemode: 1,
+    order_status: 'SHIPPED', bookvault_order_id: 'book-order',
+    bookvault_dispatched_at: '2026-01-01T00:00:00.000Z' };
+  const sent = [];
+  let typo = 'yes';
+  const db = { prepare(sql) {
+    if (sql.includes('SELECT * FROM orders WHERE stripe_livemode')) return { all: async () => ({ results: [order] }) };
+    if (sql.includes('SELECT * FROM orders WHERE id = ?')) return { bind: () => ({ first: async () => order }) };
+    if (sql.includes('SELECT id FROM orders WHERE LOWER(email)')) return { bind: () => ({ first: async () => null }) };
+    if (sql.includes('INSERT OR IGNORE INTO email_open_tracking') || sql.includes('UPDATE orders SET review_request_email_sent_at'))
+      return { bind: () => ({ run: async () => ({}) }) };
+    throw new Error('Unexpected query: ' + sql);
+  } };
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).includes('/contacts/')) return Response.json({ id: 'contact', properties: typo ? { typo: { value: typo } } : {} });
+    if (String(url).endsWith('/emails')) {
+      sent.push(JSON.parse(options.body));
+      return Response.json({ id: 'email-' + sent.length });
+    }
+    throw new Error('Unexpected fetch: ' + url);
+  };
+  const env = { FULFILLMENT_ENABLED: 'true', MARKETING_POSTAL_ADDRESS: 'Verified address',
+    RESEND_API_KEY: 'test', RESEND_FROM_EMAIL: 'orders@example.test', DB: db };
+  try {
+    assert.equal(await processDueReviewRequests(env, new Date('2026-02-01')), 1);
+    typo = '';
+    assert.equal(await processDueReviewRequests(env, new Date('2026-02-01')), 1);
+    assert.match(sent[0].html, /realitymanual\.com\/iloveyou\//);
+    assert.match(sent[1].html, /realitymanual\.com\/weloveyou\//);
+    assert.doesNotMatch(sent[1].html, /realitymanual\.com\/iloveyou/);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test('review request waits at least 14 transit days and seven reading days', () => {

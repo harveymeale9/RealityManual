@@ -1,6 +1,6 @@
 import { getOrderById } from './orderStore.js';
 import { getContactByEmail } from './resendContacts.js';
-import { reviewRequestEmail, sendEmail, quantityBand } from './mail.js';
+import { reviewRequestEmail, isTypoCohortContact, sendEmail, quantityBand } from './mail.js';
 import { reviewRequestDueAt } from './reviewSchedule.js';
 
 export async function processDueReviewRequests(env, now = new Date()) {
@@ -35,7 +35,8 @@ export async function processDueReviewRequests(env, now = new Date()) {
       const optedOut = await env.DB.prepare(`SELECT id FROM orders WHERE LOWER(email) = LOWER(?)
         AND review_request_opt_out_at IS NOT NULL LIMIT 1`).bind(latest.email).first();
       if (optedOut) continue;
-      const email = reviewRequestEmail(latest, { postalAddress: env.MARKETING_POSTAL_ADDRESS });
+      const typoCohort = isTypoCohortContact(contact);
+      const email = reviewRequestEmail(latest, { postalAddress: env.MARKETING_POSTAL_ADDRESS, typoCohort });
       const result = await sendEmail(env, {
         to: latest.email, ...email, idempotencyKey: `${latest.id}-review-request`,
         tags: [

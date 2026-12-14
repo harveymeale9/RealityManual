@@ -292,9 +292,15 @@ function orderRefundedEmail(order, { preview = false } = {}) {
   };
 }
 
-function reviewRequestEmail(order, { preview = false, postalAddress = '' } = {}) {
+function isTypoCohortContact(contact) {
+  const property = contact?.properties?.typo;
+  return String(property?.value ?? property ?? '').trim().toLowerCase() === 'yes';
+}
+
+function reviewRequestEmail(order, { preview = false, postalAddress = '', typoCohort = true } = {}) {
   const subject = `${preview ? '[PREVIEW] ' : ''}Face Reveal!`;
   const unsubscribeUrl = `https://api.realitymanual.com/api/review/unsubscribe?order=${encodeURIComponent(order.id || 'preview')}`;
+  const readerUrl = `https://realitymanual.com/${typoCohort ? 'iloveyou' : 'weloveyou'}/`;
   const text = [
     preview ? 'PREVIEW ONLY: NOT A CUSTOMER EMAIL' : '',
     'A message from the author',
@@ -302,7 +308,7 @@ function reviewRequestEmail(order, { preview = false, postalAddress = '' } = {})
     'I have something important to discuss with you...',
     'Please watch this video ASAP!',
     '',
-    'Watch the video: https://realitymanual.com/iloveyou',
+    `Watch the video: ${readerUrl}`,
     '',
     'Signed, The Reality Manual Author',
     '',
@@ -314,7 +320,8 @@ function reviewRequestEmail(order, { preview = false, postalAddress = '' } = {})
 
   return {
     subject,
-    html: faceRevealEmailHtml.replace('{{UNSUBSCRIBE_URL}}', escapeHtml(unsubscribeUrl))
+    html: faceRevealEmailHtml.replaceAll('{{READER_URL}}', readerUrl)
+      .replace('{{UNSUBSCRIBE_URL}}', escapeHtml(unsubscribeUrl))
       .replace('{{POSTAL_ADDRESS}}', escapeHtml(postalAddress)),
     text,
     headers: {
@@ -331,4 +338,5 @@ module.exports = {
   orderShippedEmail,
   orderRefundedEmail,
   reviewRequestEmail,
+  isTypoCohortContact,
 };
