@@ -144,6 +144,20 @@ function setup(options) {
     });
   }
 
+  function manualFacebookCopyKey(pieceId, sourceBytes) {
+    const id = clean(pieceId, 128);
+    if (!/^[a-f0-9-]{36}$/.test(id) || !Number.isSafeInteger(sourceBytes) || sourceBytes <= 0) {
+      throw new Error('Invalid manual Facebook source identity.');
+    }
+    return 'manual-facebook-1080p/' + id + '/' + sourceBytes + '.mp4';
+  }
+
+  async function uploadManualFacebookCopy(pieceId, sourceBytes, filePath) {
+    return uploadPath(manualFacebookCopyKey(pieceId, sourceBytes), filePath, 'video/mp4', {
+      pieceid: pieceId, sourcebytes: String(sourceBytes), purpose: 'manual-facebook-1080p'
+    });
+  }
+
   async function deleteEditorPreviews(projectId) {
     requireConfigured();
     // Validate the project ID with the same boundary as preview uploads.
@@ -347,11 +361,13 @@ function setup(options) {
     editorSourceKey: editorSourceKey,
     editorPreviewKey: editorPreviewKey,
     finalReviewKey: finalReviewKey,
+    manualFacebookCopyKey: manualFacebookCopyKey,
     headKey: headKey,
     uploadFile: uploadFile,
     uploadEditorSource: uploadEditorSource,
     uploadEditorPreview: uploadEditorPreview,
     uploadFinalReview: uploadFinalReview,
+    uploadManualFacebookCopy: uploadManualFacebookCopy,
     deleteEditorPreviews: deleteEditorPreviews,
     beginEditorSource: beginEditorSource,
     uploadEditorSourcePart: uploadEditorSourcePart,

@@ -23,7 +23,7 @@
     .description { white-space: pre-wrap; overflow-wrap: anywhere; background: #07110d; border: 1px solid #233b2c; border-radius: 9px; padding: 13px; max-height: 210px; overflow: auto; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
     button, .download { cursor: pointer; border: 1px solid #66d795; border-radius: 9px; background: #70f6a6; color: #07110d; font: 700 1rem system-ui, sans-serif; padding: 10px 14px; text-decoration: none; }
-    button.secondary { background: transparent; color: #70f6a6; }
+    button.secondary, .download.secondary { background: transparent; color: #70f6a6; }
     button:focus-visible, a:focus-visible { outline: 3px solid white; outline-offset: 3px; }
     @media (max-width: 600px) { .top { display: block; } .meta { margin-left: 0; } }
   </style>
@@ -33,7 +33,7 @@
     <div><h1>Facebook post library</h1><p>Finished, quality-checked videos. Best measured performers first.</p></div>
     <a href="/">Content Studio</a>
   </header>
-  <div class="hint"><p>Pick a video, download it, then copy its Facebook description. The title is already the first line. Performance ranking uses measured views across connected platforms, so counts are directional rather than perfectly comparable. Long-form masters are at least 1080p. Reels are the best finished copies still available, at least 720×1280; the 720p Facebook archives are labelled below.</p></div>
+  <div class="hint"><p>Pick a video, download it, then copy its Facebook description. The title is already the first line. Performance ranking uses measured views across connected platforms, so counts are directional rather than perfectly comparable. For long-form, use the smaller quality-checked 1080p copy for everyday posting, or choose the much larger original 4K master. Reels are the best finished copies still available, at least 720×1280; the 720p Facebook archives are labelled below.</p></div>
   <div class="status" id="status">Loading verified videos…</div>
   <main id="posts"></main>
   <script>
@@ -64,13 +64,21 @@
         const description = document.createElement('div'); description.className = 'description'; description.textContent = post.description;
         const actions = document.createElement('div'); actions.className = 'actions';
         const download = document.createElement('a'); download.className = 'download';
-        download.href = post.downloadUrl; download.textContent = 'Download highest-quality video';
+        download.href = post.fastDownloadUrl || post.downloadUrl;
+        download.textContent = post.fastDownloadUrl ?
+          'Download 1080p · ' + (post.fastSizeBytes / 1048576).toFixed(0) + ' MB' : 'Download highest-quality video';
+        if (post.fastDownloadUrl) {
+          const original = document.createElement('a'); original.className = 'download secondary';
+          original.href = post.downloadUrl;
+          original.textContent = 'Original 4K · ' + (post.sizeBytes / 1073741824).toFixed(1) + ' GB';
+          actions.append(original);
+        }
         const copy = document.createElement('button'); copy.className = 'secondary'; copy.type = 'button'; copy.textContent = 'Copy title + description';
         copy.addEventListener('click', async function () {
           try { await navigator.clipboard.writeText(post.description); copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy title + description'; }, 2000); }
           catch (_) { copy.textContent = 'Copy failed — select the text above'; }
         });
-        actions.append(download, copy); card.append(heading, meta, description, actions); container.append(card);
+        actions.prepend(download); actions.append(copy); card.append(heading, meta, description, actions); container.append(card);
       }
     } catch (error) { status.textContent = error.message; }
   })();

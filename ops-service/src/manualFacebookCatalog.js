@@ -137,6 +137,24 @@ function setup(options) {
     return best;
   }
 
+  async function fastSourceFor(piece, source) {
+    if (!source || piece.contentType !== 'longform' || !r2.configured) return null;
+    try {
+      const remote = await r2.headKey(r2.manualFacebookCopyKey(piece.id, source.sizeBytes));
+      const dimensions = await inspectR2(piece, remote);
+      if (dimensions && dimensions.width === 1920 && dimensions.height === 1080 &&
+          remote.sizeBytes > 0 && remote.sizeBytes < source.sizeBytes) {
+        return { kind: 'r2', key: remote.key, sizeBytes: remote.sizeBytes,
+          width: dimensions.width, height: dimensions.height };
+      }
+    } catch (error) {
+      if (error.$metadata?.httpStatusCode !== 404 && error.name !== 'NotFound') {
+        console.error('[manual-facebook] 1080p copy unavailable for', piece.id, error.message);
+      }
+    }
+    return null;
+  }
+
   async function list() {
     const scores = new Map(analytics.dashboard().pieces.map(function (row) { return [row.id, row]; }));
     const pieces = listPieces().filter(function (piece) {
@@ -146,6 +164,7 @@ function setup(options) {
     const inspected = await Promise.all(pieces.map(async function (piece) {
       const source = await sourceFor(piece);
       if (!source) return null;
+      const fastSource = await fastSourceFor(piece, source);
       const score = scores.get(piece.id) || {};
       const title = String(piece.title || '').trim();
       if (!title) return null;
@@ -154,7 +173,9 @@ function setup(options) {
         contentType: piece.contentType, postedAt: piece.postedAt, views: score.views == null ? null : score.views,
         width: source.width, height: source.height, sizeBytes: source.sizeBytes,
         sourceLabel: source.sourceLabel,
-        downloadUrl: '/api/manual-facebook/posts/' + piece.id + '/download' };
+        downloadUrl: '/api/manual-facebook/posts/' + piece.id + '/download',
+        fastDownloadUrl: fastSource ? '/api/manual-facebook/posts/' + piece.id + '/download?quality=1080p' : null,
+        fastSizeBytes: fastSource ? fastSource.sizeBytes : null };
     }));
     return inspected.filter(Boolean).sort(function (a, b) {
       return (b.views == null ? -1 : b.views) - (a.views == null ? -1 : a.views) ||
@@ -162,9 +183,11 @@ function setup(options) {
     });
   }
 
-  async function downloadSource(id) {
+  async function downloadSource(id, quality) {
     const piece = listPieces().find(function (row) { return row.id === id && row.stage === 'live'; });
-    return piece ? sourceFor(piece) : null;
+    if (!piece) return null;
+    const source = await sourceFor(piece);
+    return quality === '1080p' ? fastSourceFor(piece, source) : source;
   }
 
   return { list, downloadSource, acceptable, videoDimensions };

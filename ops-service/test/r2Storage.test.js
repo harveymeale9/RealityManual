@@ -26,6 +26,15 @@ const commandTypes = {
   AbortMultipartUploadCommand: command('abortMultipart')
 };
 
+test('manual Facebook posting copies are scoped to the original master size', function () {
+  const storage = storageModule.setup({});
+  const id = 'b3f83c79-30f5-4a66-bab4-000209fa476f';
+  assert.equal(storage.manualFacebookCopyKey(id, 4491002863),
+    'manual-facebook-1080p/' + id + '/4491002863.mp4');
+  assert.throws(function () { storage.manualFacebookCopyKey('../escape', 4491002863); });
+  assert.throws(function () { storage.manualFacebookCopyKey(id, -1); });
+});
+
 test('Editor cloud intake secures multipart chunks and verifies completed size', async function () {
   const calls = [];
   const storage = storageModule.setup({

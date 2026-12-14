@@ -2082,13 +2082,17 @@ app.get('/api/manual-facebook/posts', requireAuth, async function (req, res) {
 app.get('/api/manual-facebook/posts/:id/download', requireAuth, async function (req, res) {
   try {
     if (!isValidId(req.params.id)) return res.status(404).end();
+    if (req.query.quality && req.query.quality !== '1080p') return res.status(400).end();
     const piece = getPieceRecord(req.params.id);
-    const source = await manualFacebookCatalog.downloadSource(req.params.id);
+    const source = await manualFacebookCatalog.downloadSource(req.params.id, req.query.quality);
     if (!piece || !source) return res.status(404).end();
-    const filename = String(piece.title || 'video').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 100) + '.mp4';
+    const filename = String(piece.title || 'video').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 94) +
+      (req.query.quality === '1080p' ? '-1080p.mp4' : '.mp4');
     res.set('Cache-Control', 'no-store');
     if (source.kind === 'local') return res.download(source.path, filename);
-    const url = await r2Storage.signedGetUrl(source.key, 15 * 60, filename);
+    // Multi-gigabyte originals need enough time for a browser to resume a
+    // stalled transfer. This is still a private, object-scoped signed URL.
+    const url = await r2Storage.signedGetUrl(source.key, 6 * 60 * 60, filename);
     return res.redirect(302, url);
   } catch (error) {
     console.error('[manual-facebook] Download unavailable:', req.params.id, error.message);

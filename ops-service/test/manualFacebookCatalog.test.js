@@ -62,3 +62,26 @@ test('manual Facebook list ranks eligible published masters and starts copy with
   assert.equal((await service.downloadSource(ready.id)).kind, 'r2');
   assert.equal(await service.downloadSource(weak.id), null);
 });
+
+test('long-form list prefers a verified compact copy but preserves its original download', async function (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'manual-facebook-fast-test-'));
+  t.after(function () { fs.rmSync(dir, { recursive: true, force: true }); });
+  const id = 'b3f83c79-30f5-4a66-bab4-000209fa476f';
+  const sourceKey = 'publish-ready/' + id + '/final.mp4';
+  const fastKey = 'manual-facebook-1080p/' + id + '/4491002863.mp4';
+  fs.writeFileSync(path.join(dir, 'manual-facebook-quality.json'), JSON.stringify({
+    ['r2:' + fastKey + ':400000000']: { width: 1920, height: 1080, bitRate: 4300000 }
+  }));
+  const piece = { id, title: 'Long video', contentType: 'longform', stage: 'live',
+    postedAt: '2026-12-01T00:00:00Z', storageStatus: 'ready', storageObjectKey: sourceKey };
+  const service = catalog.setup({ dataDir: dir, listPieces: function () { return [piece]; },
+    analytics: { dashboard: function () { return { pieces: [] }; } },
+    r2: { configured: true, manualFacebookCopyKey: function () { return fastKey; },
+      headKey: async function (key) { return { key, sizeBytes: key === sourceKey ? 4491002863 : 400000000 }; } } });
+  const [post] = await service.list();
+  assert.equal(post.downloadUrl, '/api/manual-facebook/posts/' + id + '/download');
+  assert.equal(post.fastDownloadUrl, post.downloadUrl + '?quality=1080p');
+  assert.equal(post.fastSizeBytes, 400000000);
+  assert.equal((await service.downloadSource(id, '1080p')).key, fastKey);
+  assert.equal((await service.downloadSource(id)).key, sourceKey);
+});
