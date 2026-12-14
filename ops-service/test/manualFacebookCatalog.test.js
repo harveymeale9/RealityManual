@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const catalog = require('../src/manualFacebookCatalog');
 
 test('quality gate rejects sub-HD files and accepts finished Full HD formats', function () {
@@ -84,4 +85,32 @@ test('long-form list prefers a verified compact copy but preserves its original 
   assert.equal(post.fastSizeBytes, 400000000);
   assert.equal((await service.downloadSource(id, '1080p')).key, fastKey);
   assert.equal((await service.downloadSource(id)).key, sourceKey);
+});
+
+test('a byte-matched R2 copy serves an older local-only 4K master directly', async function (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'manual-facebook-local-4k-'));
+  t.after(function () { fs.rmSync(dir, { recursive: true, force: true }); });
+  const id = '7c6198b3-5b59-47bf-8171-0a20a1df80f5';
+  const videoDir = path.join(dir, 'uploads', 'videos');
+  fs.mkdirSync(videoDir, { recursive: true });
+  const local = path.join(videoDir, id + '-final');
+  const encoded = spawnSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
+    'color=c=black:s=1920x1080:r=1', '-t', '1', '-c:v', 'libx264', '-preset', 'ultrafast',
+    '-pix_fmt', 'yuv420p', '-f', 'mp4', '-y', local], { encoding: 'utf8' });
+  assert.equal(encoded.status, 0, encoded.stderr);
+  const bytes = fs.statSync(local).size;
+  const key = 'manual-facebook-4k/' + id + '/' + bytes + '.mp4';
+  fs.writeFileSync(path.join(dir, 'manual-facebook-quality.json'), JSON.stringify({
+    ['r2:' + key + ':' + bytes]: { width: 1920, height: 1080 }
+  }));
+  const piece = { id, title: 'Local older master', contentType: 'longform', stage: 'live',
+    postedAt: '2026-12-01T00:00:00Z' };
+  const remote = { configured: true, manualFacebookOriginalKey: () => key,
+    headKey: async () => ({ key, sizeBytes: bytes }) };
+  const service = catalog.setup({ dataDir: dir, listPieces: () => [piece],
+    analytics: { dashboard: () => ({ pieces: [] }) }, r2: remote });
+  assert.equal((await service.downloadSource(id)).kind, 'r2');
+  assert.equal((await service.downloadSource(id)).key, key);
+  remote.headKey = async () => ({ key, sizeBytes: bytes + 1 });
+  assert.equal((await service.downloadSource(id)).kind, 'local');
 });

@@ -33,6 +33,9 @@ test('manual Facebook posting copies are scoped to the original master size', fu
     'manual-facebook-1080p/' + id + '/4491002863.mp4');
   assert.throws(function () { storage.manualFacebookCopyKey('../escape', 4491002863); });
   assert.throws(function () { storage.manualFacebookCopyKey(id, -1); });
+  assert.equal(storage.manualFacebookOriginalKey(id, 3434937387),
+    'manual-facebook-4k/' + id + '/3434937387.mp4');
+  assert.throws(function () { storage.manualFacebookOriginalKey('../escape', 3434937387); });
 });
 
 test('Editor cloud intake secures multipart chunks and verifies completed size', async function () {

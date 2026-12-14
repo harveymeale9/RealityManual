@@ -112,6 +112,25 @@ function setup(options) {
         }
       } catch (error) { console.error('[manual-facebook] Media inspection failed for', piece.id, error.message); }
     }
+    // A few older 4K masters survive only on the VPS. Keep the local master,
+    // but serve a verified byte-identical R2 copy directly when one exists.
+    // This avoids routing multi-gigabyte downloads through Express/nginx.
+    if (piece.contentType === 'longform' && best?.kind === 'local' && r2.configured &&
+        typeof r2.manualFacebookOriginalKey === 'function') {
+      try {
+        const remote = await r2.headKey(r2.manualFacebookOriginalKey(piece.id, best.sizeBytes));
+        if (remote.sizeBytes === best.sizeBytes) {
+          const dimensions = await inspectR2(piece, remote);
+          if (dimensions && dimensions.width === best.width && dimensions.height === best.height) {
+            best = { ...best, kind: 'r2', key: remote.key, sourceLabel: 'Finished master' };
+            delete best.path;
+          }
+        }
+      } catch (error) {
+        if (error.$metadata?.httpStatusCode !== 404 && error.name !== 'NotFound')
+          console.error('[manual-facebook] 4K copy unavailable for', piece.id, error.message);
+      }
+    }
     // The normal publish-ready object was historically purged 14 days after
     // release. A separate, size-verified backup retained Facebook's finished
     // Reel rendition. Offer only its genuinely usable 720p+ copies, never

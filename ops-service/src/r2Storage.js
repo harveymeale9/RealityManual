@@ -158,6 +158,22 @@ function setup(options) {
     });
   }
 
+  function manualFacebookOriginalKey(pieceId, sourceBytes) {
+    const id = clean(pieceId, 128);
+    if (!/^[a-f0-9-]{36}$/.test(id) || !Number.isSafeInteger(sourceBytes) || sourceBytes <= 0) {
+      throw new Error('Invalid manual Facebook original identity.');
+    }
+    return 'manual-facebook-4k/' + id + '/' + sourceBytes + '.mp4';
+  }
+
+  async function uploadManualFacebookOriginal(pieceId, sourceBytes, filePath) {
+    const stat = await fs.promises.stat(filePath);
+    if (!stat.isFile() || stat.size !== sourceBytes) throw new Error('Original size changed before R2 upload.');
+    return uploadPath(manualFacebookOriginalKey(pieceId, sourceBytes), filePath, 'video/mp4', {
+      pieceid: pieceId, sourcebytes: String(sourceBytes), purpose: 'manual-facebook-4k'
+    });
+  }
+
   async function deleteEditorPreviews(projectId) {
     requireConfigured();
     // Validate the project ID with the same boundary as preview uploads.
@@ -362,12 +378,14 @@ function setup(options) {
     editorPreviewKey: editorPreviewKey,
     finalReviewKey: finalReviewKey,
     manualFacebookCopyKey: manualFacebookCopyKey,
+    manualFacebookOriginalKey: manualFacebookOriginalKey,
     headKey: headKey,
     uploadFile: uploadFile,
     uploadEditorSource: uploadEditorSource,
     uploadEditorPreview: uploadEditorPreview,
     uploadFinalReview: uploadFinalReview,
     uploadManualFacebookCopy: uploadManualFacebookCopy,
+    uploadManualFacebookOriginal: uploadManualFacebookOriginal,
     deleteEditorPreviews: deleteEditorPreviews,
     beginEditorSource: beginEditorSource,
     uploadEditorSourcePart: uploadEditorSourcePart,
