@@ -104,7 +104,7 @@ function customerEmailReply(row) {
   // there is no local outbound thread to join against. Match its stable
   // subjects even when a mail client prefixes them with Re:/Fwd:.
   const subject = clean(row.subject, 1000).toLowerCase();
-  return /(?:making your copy of the reality manual|your copy of the reality manual is on its way|how are you finding the reality manual|couldn.t complete your order|face reveal!)/.test(subject);
+  return /(?:making your copy of the reality manual|your copy of the reality manual is on its way|how are you finding the reality manual|couldn.t complete your order|face reveal!|an unfortunate typo)/.test(subject);
 }
 
 function safeCourtesyRecipient(row) {

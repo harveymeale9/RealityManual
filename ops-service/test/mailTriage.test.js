@@ -9,6 +9,12 @@ const path = require('path');
 const mailboxService = require('../src/mailboxService');
 const mailTriageService = require('../src/mailTriageService');
 
+test('page-three apology replies reach the private support queue', function () {
+  assert.equal(mailTriageService.customerEmailReply({ subject: 'Re: An Unfortunate Typo' }), true);
+  assert.equal(mailTriageService.customerEmailReply({ subject: 'An Unfortunate Typo' }), true);
+  assert.equal(mailTriageService.customerEmailReply({ subject: 'Unrelated newsletter' }), false);
+});
+
 test('owner-handled customer sends an alert without queueing an automatic support reply', async function (t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-owner-handled-mail-'));
   const db = new Database(':memory:');
