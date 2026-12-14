@@ -14,11 +14,12 @@ test('Content Ops shows the publishing runway and board without the unused summa
   assert.doesNotMatch(app, /function renderOverview\(/);
 });
 
-test('Content Ops keeps one publication timeline with fixed Tuesday/Saturday long-form slots', function () {
+test('Content Ops keeps one publication timeline with Saturday-only slots', function () {
   const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   const runway = app.slice(app.indexOf('function renderQueueCoverage()'), app.indexOf('// opts.hideVideoChip'));
   assert.match(runway, /Next 15 days/);
-  assert.match(runway, /Tuesday & Saturday · 5:45 a\.m\. Bangkok/);
+  assert.match(runway, /Saturday · 5:45 a\.m\. Bangkok/);
+  assert.match(runway, /Saturday · 12 p\.m\. New York/);
   assert.match(runway, /Tentative: /);
   assert.match(runway, /slot\.title/);
   assert.doesNotMatch(runway, /id="opsLongformIntervalHours"/);

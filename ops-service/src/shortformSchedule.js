@@ -3,8 +3,7 @@
 const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DEFAULT_SLOTS = ['00:00', '12:00'];
 const SHORTFORM_POSTING_SCHEDULE = [
-  { day: 'sun', paused: false, times: ['12:00'], timezone: 'America/New_York' },
-  { day: 'wed', paused: false, times: ['12:00'], timezone: 'America/New_York' }
+  { day: 'sat', paused: false, times: ['12:00'], timezone: 'America/New_York' }
 ];
 const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const NEW_YORK_FORMAT = new Intl.DateTimeFormat('en-US', {
@@ -157,14 +156,15 @@ function normalizeLongformIntervalHours(value) {
 function nextLongformSlot(after, anchor, intervalHours) {
   const afterMs = after instanceof Date ? after.getTime() : Number(after);
   if (!Number.isFinite(afterMs)) throw new Error('A valid starting time is required.');
-  // Tuesday and Saturday, 5:45 a.m. Asia/Bangkok (22:45 UTC on the
-  // preceding calendar day). The old
-  // anchor/interval arguments are retained for existing callers only.
+  // From 15 December 2026, long-form releases are Saturday only at
+  // 5:45 a.m. Bangkok (Friday 22:45 UTC). Keep historical dates on the
+  // old Tuesday/Saturday calendar for retrospective coverage.
   const local = new Date(afterMs + BANGKOK_OFFSET_MS);
   const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
   for (let offset = 0; offset < 8; offset++) {
     const day = midnight + offset * 86400000;
-    if (![2, 6].includes(new Date(day).getUTCDay())) continue;
+    const allowedDays = day >= Date.UTC(2026, 11, 15) ? [6] : [2, 6];
+    if (!allowedDays.includes(new Date(day).getUTCDay())) continue;
     // One-off 20 November release replaces this Saturday with Sunday.
     if (new Date(day).toISOString().slice(0, 10) === '2026-11-21') continue;
     const candidate = day + 5 * 3600000 + 45 * 60000 - BANGKOK_OFFSET_MS;

@@ -4431,10 +4431,10 @@
     }).join('');
     var longformSummary = summary('Long-form', runway.longform,
       Date.now() < Date.parse('2026-11-21T22:45:00Z')
-        ? 'This week: Sunday 5:45 a.m.; then Tue/Sat' : 'Tuesday & Saturday · 5:45 a.m. Bangkok');
+        ? 'This week: Sunday 5:45 a.m.; then Tue/Sat' : 'Saturday · 5:45 a.m. Bangkok');
     queueCoverage.innerHTML = '<div class="queue-coverage-summary-row">' +
       longformSummary +
-      summary('Short-form', runway.shortform, 'Sunday & Wednesday · 12 p.m. New York', 'America/New_York') + '</div>' +
+      summary('Short-form', runway.shortform, 'Saturday · 12 p.m. New York', 'America/New_York') + '</div>' +
       '<div class="queue-map-head"><div><strong>Next 15 days</strong><span>Today → forward · Bangkok time</span><span class="queue-map-swipe">Swipe timeline →</span>' +
         '</div>' +
         '<div class="queue-map-key"><span class="queue-map-key-published">✓ Published</span><span class="queue-map-key-ready">✓ Ready</span><span class="queue-map-key-scheduled">✓ Scheduled</span><span class="queue-map-key-open">! Needs video</span><span>— No slot</span></div></div>' +
@@ -7375,7 +7375,7 @@
           return;
         }
         if (s.connected) {
-          var scheduleNote = ' Content Studio schedules custom Sunday/Wednesday 12 p.m. New York releases.';
+          var scheduleNote = ' Content Studio schedules Saturday 12 p.m. New York releases.';
           var insightsNote = s.channel && s.channel.canViewInsights ? ' Performance tracking active.' : '';
           statusEl.textContent = 'Buffer can schedule to ' + ((s.channel && s.channel.displayName) || 'the connected TikTok channel') +
             (s.channel && s.channel.isQueuePaused ? ' — queue is paused.' : '.' + scheduleNote + insightsNote);
@@ -7549,7 +7549,7 @@
     var dis = IS_REVIEWER ? ' disabled' : '';
     grid.innerHTML = '<div class="cadence-row" data-key="longform">' +
       '<span class="cadence-label">Direct longform <span class="ink-faint">(YouTube / Facebook)</span></span>' +
-      '<span class="cadence-inputs">Tuesday &amp; Saturday at 5:45 a.m. Asia/Bangkok</span>' +
+      '<span class="cadence-inputs">Saturday at 5:45 a.m. Asia/Bangkok</span>' +
     '</div>';
   }
 

@@ -25,38 +25,38 @@ test('Buffer day pauses and changed slots remain authoritative', function () {
   assert.equal(schedule.nextBangkokSlot(Date.parse('2026-09-27T18:00:00Z'), custom), '2026-09-28T18:30:00.000Z');
 });
 
-test('Sunday and Wednesday noon New York are the shared short-form release times', function () {
+test('Saturday noon New York is the shared short-form release time', function () {
   const custom = schedule.SHORTFORM_POSTING_SCHEDULE;
   assert.deepEqual(schedule.nextAvailableBangkokSlots(Date.parse('2026-11-03T04:00:00Z'), custom, [], 3), [
-    '2026-11-04T17:00:00.000Z',
-    '2026-11-08T17:00:00.000Z',
-    '2026-11-11T17:00:00.000Z'
+    '2026-11-07T17:00:00.000Z',
+    '2026-11-14T17:00:00.000Z',
+    '2026-11-21T17:00:00.000Z'
   ]);
   assert.throws(function () { schedule.nextBangkokSlot(Date.parse('2026-11-03T04:00:00Z'), custom.map(function (day) {
     return Object.assign({}, day, { paused: true });
   })); }, /No active short-form posting slot/);
   const next = schedule.nextAvailableBangkokSlots(Date.parse('2026-12-04T18:00:00Z'), custom, [], 4);
   assert.deepEqual(next, [
-    '2026-12-06T17:00:00.000Z',
-    '2026-12-09T17:00:00.000Z',
-    '2026-12-13T17:00:00.000Z',
-    '2026-12-16T17:00:00.000Z'
+    '2026-12-05T17:00:00.000Z',
+    '2026-12-12T17:00:00.000Z',
+    '2026-12-19T17:00:00.000Z',
+    '2026-12-26T17:00:00.000Z'
   ]);
   assert.ok(next.every(function (instant) {
-    return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Bangkok', weekday: 'short' }).format(new Date(instant)) !== 'Sat';
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(new Date(instant)) === 'Sat';
   }));
 });
 
-test('New York noon follows daylight saving time without moving the Sunday/Wednesday days', function () {
+test('New York noon follows daylight saving time without moving Saturday', function () {
   const custom = schedule.SHORTFORM_POSTING_SCHEDULE;
   assert.deepEqual(schedule.nextAvailableBangkokSlots(Date.parse('2027-03-12T17:00:00Z'), custom, [], 3), [
-    '2027-03-14T16:00:00.000Z',
-    '2027-03-17T16:00:00.000Z',
-    '2027-03-21T16:00:00.000Z'
+    '2027-03-13T17:00:00.000Z',
+    '2027-03-20T16:00:00.000Z',
+    '2027-03-27T16:00:00.000Z'
   ]);
   assert.deepEqual(schedule.nextAvailableBangkokSlots(Date.parse('2027-11-05T16:00:00Z'), custom, [], 2), [
-    '2027-11-07T17:00:00.000Z',
-    '2027-11-10T17:00:00.000Z'
+    '2027-11-06T16:00:00.000Z',
+    '2027-11-13T17:00:00.000Z'
   ]);
 });
 
@@ -105,6 +105,14 @@ test('longform uses Tuesday and Saturday at 5:45 a.m. Bangkok regardless of old 
   assert.equal(schedule.nextLongformSlot(Date.parse('2026-11-16T22:44:59Z')), '2026-11-16T22:45:00.000Z');
   assert.equal(schedule.nextLongformSlot(Date.parse('2026-11-16T22:45:00Z')), '2026-11-23T22:45:00.000Z');
   assert.equal(schedule.nextLongformSlot(Date.parse('2026-11-21T15:00:00Z')), '2026-11-23T22:45:00.000Z');
+});
+
+test('new long-form releases use only Saturdays in Bangkok after the cadence change', function () {
+  assert.equal(schedule.nextLongformSlot(Date.parse('2026-12-14T22:45:00Z')), '2026-12-18T22:45:00.000Z');
+  assert.deepEqual(schedule.nextAvailableLongformSlots(Date.parse('2026-12-14T22:45:00Z'), null, null,
+    ['2026-12-18T22:45:00Z'], 2), [
+    '2026-12-25T22:45:00.000Z', '2027-01-01T22:45:00.000Z'
+  ]);
 });
 
 test('occupied long-form slots never shift the fixed calendar', function () {

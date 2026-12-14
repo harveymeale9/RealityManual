@@ -75,7 +75,8 @@
       var normal = null;
       for (var dayOffset = 0; dayOffset < 8 && slots.length < count; dayOffset++) {
         var day = midnight + dayOffset * DAY_MS;
-        if ([2, 6].indexOf(new Date(day).getUTCDay()) === -1) continue;
+        var allowedDays = day >= Date.UTC(2026, 11, 15) ? [6] : [2, 6];
+        if (allowedDays.indexOf(new Date(day).getUTCDay()) === -1) continue;
         if (new Date(day).toISOString().slice(0, 10) === '2026-11-21') continue;
         var candidate = day + 5 * 3600000 + 45 * 60000 - BANGKOK_OFFSET_MS;
         if (candidate > cursor) { normal = candidate; break; }
