@@ -20,17 +20,26 @@ async function bookvaultQuote(env, countryCode, postalCode, quantity, shippingOp
   let response;
   // Dispatch is a read-only quote despite its POST method. Retry only transient
   // supplier 5xx responses; never invent a price or retry order/payment writes.
+  let timeoutRetries = 0;
   for (let attempt = 0; attempt < 3; attempt++) {
-    response = await fetcher(`${env.BOOKVAULT_API_BASE_URL || 'https://api.bookvault.app/v3'}/Dispatch`, {
-      method: 'POST',
-      headers: {
-        authorization: `basic ${env.BOOKVAULT_API_KEY}`,
-        'content-type': 'application/json',
-        accept: 'application/json',
-      },
-      body: requestBody,
-      signal: AbortSignal.timeout(8000),
-    });
+    try {
+      response = await fetcher(`${env.BOOKVAULT_API_BASE_URL || 'https://api.bookvault.app/v3'}/Dispatch`, {
+        method: 'POST',
+        headers: {
+          authorization: `basic ${env.BOOKVAULT_API_KEY}`,
+          'content-type': 'application/json',
+          accept: 'application/json',
+        },
+        body: requestBody,
+        signal: AbortSignal.timeout(7000),
+      });
+    } catch (error) {
+      // A quote has no fulfillment side effect. Retry one supplier timeout,
+      // but keep the worst-case request inside the browser's 20-second limit.
+      if (!['TimeoutError', 'AbortError'].includes(error?.name) || timeoutRetries++ || attempt === 2) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      continue;
+    }
     if (response.ok || ![500, 502, 503, 504].includes(response.status) || attempt === 2) break;
     await response.body?.cancel?.();
     await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));

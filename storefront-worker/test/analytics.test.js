@@ -91,6 +91,8 @@ test('checkout diagnostics keep fixed failure stages and link uncertain payments
       human_verified: true, human_verification: 'interaction', ...body }),
   }), env);
   assert.equal((await sendEvent({ error_code: 'payment_config_error:config_request' })).status, 204);
+  assert.equal((await sendEvent({ error_code: 'payment_element_error:validation', country: 'SG' })).status, 204);
+  assert.equal((await sendEvent({ error_code: 'payment_element_error:card_number_1234' })).status, 400);
   assert.equal((await sendEvent({ error_code: 'payment_uncertain:confirm_timeout', country: 'US', order_id: orderId })).status, 204);
   assert.equal((await sendEvent({ error_code: 'payment_uncertain:card_number_1234', order_id: orderId })).status, 400);
   const stored = sqlite.prepare("SELECT classification_reason,order_id FROM analytics_events WHERE classification_reason LIKE 'payment_uncertain:%'").get();

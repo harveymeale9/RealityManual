@@ -4,6 +4,8 @@ const CHECKOUT_ERROR_CODES = new Set([
   'shipping_quote_missing', 'checkout_quote_changed', 'checkout_rejected',
   'checkout_server_error', 'checkout_unavailable', 'payment_config_error',
   'payment_element_timeout', 'payment_element_error', 'payment_declined', 'payment_uncertain',
+  'payment_element_error:validation', 'payment_element_error:card',
+  'payment_element_error:provider', 'payment_element_error:integration',
   'payment_config_error:availability_request', 'payment_config_error:availability_response',
   'payment_config_error:config_request', 'payment_config_error:config_response',
   'payment_config_error:stripe_setup', 'payment_config_error:element_mount',

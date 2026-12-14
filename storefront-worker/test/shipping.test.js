@@ -63,6 +63,36 @@ test('retries a transient supplier 500 for a quote but not a permanent 400', asy
   assert.equal(badRequestCalls, 1);
 });
 
+test('retries one timed-out read-only dispatch quote without retrying unrelated failures', async () => {
+  const services = [{ ServName: 'Tracked', ServID: 8, DelTotal: 9.99, Tracked: true }];
+  let dispatchCalls = 0;
+  const transient = async (url) => {
+    if (url.endsWith('/Dispatch')) {
+      dispatchCalls++;
+      if (dispatchCalls === 1) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      return { ok: true, json: async () => ({ PartnerID: 1, Services: services }) };
+    }
+    return { ok: true, json: async () => ({ base: 'GBP', quote: 'USD', rate: 1.25, date: '2026-11-13' }) };
+  };
+  const quote = await calculateTotal(env, 'SG', '018956', 1, 'auto', transient, now);
+  assert.equal(quote.shippingPriceCents, 1249);
+  assert.equal(dispatchCalls, 2);
+
+  dispatchCalls = 0;
+  await assert.rejects(calculateTotal(env, 'SG', '018956', 1, 'auto', async (url) => {
+    if (url.endsWith('/Dispatch')) dispatchCalls++;
+    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  }, now), { name: 'TimeoutError' });
+  assert.equal(dispatchCalls, 2);
+
+  let otherFailureCalls = 0;
+  await assert.rejects(calculateTotal(env, 'SG', '018956', 1, 'auto', async () => {
+    otherFailureCalls++;
+    throw new Error('unrelated failure');
+  }, now), /unrelated failure/);
+  assert.equal(otherFailureCalls, 1);
+});
+
 test('quote or FX failure closes checkout rather than inventing a price', async () => {
   const services = () => [{ ServName: 'Tracked', ServID: 8, DelTotal: 9.99, Tracked: true }];
   await assert.rejects(calculateTotal(env, 'GB', 'SW1A 1AA', 1,

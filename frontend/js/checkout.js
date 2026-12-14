@@ -611,7 +611,17 @@
       return;
     }
     if (submitError) {
-      showFormError(submitError.message || 'Please check your payment details.', 'payment_element_error');
+      // Record only Stripe's fixed error class, never its message or card data.
+      // This distinguishes a form validation problem from a provider or
+      // integration failure without exposing the shopper's payment details.
+      const errorClass = {
+        validation_error: 'validation',
+        card_error: 'card',
+        api_error: 'provider',
+        invalid_request_error: 'integration',
+      }[submitError.type];
+      showFormError(submitError.message || 'Please check your payment details.',
+        errorClass ? `payment_element_error:${errorClass}` : 'payment_element_error');
       submitButton.disabled = false;
       submitButton.textContent = `Pay ${formatCents(currentTotalCents)}`;
       return;
