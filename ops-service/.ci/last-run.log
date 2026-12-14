@@ -8,33 +8,25 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   35b9373..8a1ba67  main       -> origin/main
+   8a1ba67..53a05ae  main       -> origin/main
 + git merge --ff-only origin/main
-Updating 35b9373..8a1ba67
+Updating 8a1ba67..53a05ae
 Fast-forward
- backend/src/services/emailTemplates.js            |   14 +-
- backend/src/services/faceRevealEmail.generated.js |    2 +-
- backend/src/services/faceRevealEmail.html         |    4 +-
- backend/src/services/reviewRequestService.js      |    5 +-
- backend/test/emailTemplates.test.js               |   16 +
- frontend/privacy.html                             |    2 +-
- frontend/weloveyou/index.html                     |   83 +
- ops-service/.ci/last-run.log                      | 1758 ++++++++++++++++++++-
- ops-service/public/manual-facebook.html           |   16 +-
- ops-service/scripts/buildManualFacebook1080p.js   |   92 ++
- ops-service/server.js                             |   10 +-
- ops-service/src/manualFacebookCatalog.js          |   29 +-
- ops-service/src/r2Storage.js                      |   16 +
- ops-service/test/manualFacebookCatalog.test.js    |   23 +
- ops-service/test/r2Storage.test.js                |    9 +
- storefront-worker/src/mail.js                     |    2 +-
- storefront-worker/src/reviewRequests.js           |    5 +-
- storefront-worker/test/review.test.js             |   46 +-
- 18 files changed, 2095 insertions(+), 37 deletions(-)
- create mode 100644 frontend/weloveyou/index.html
- create mode 100644 ops-service/scripts/buildManualFacebook1080p.js
+ CLAUDE.md                                      |   12 +
+ frontend/checkout.html                         |    2 +-
+ frontend/js/checkout.js                        |   12 +-
+ ops-service/.ci/last-run.log                   | 1705 +-----------------------
+ ops-service/src/manualFacebookCatalog.js       |   19 +
+ ops-service/src/r2Storage.js                   |   18 +
+ ops-service/test/manualFacebookCatalog.test.js |   29 +
+ ops-service/test/r2Storage.test.js             |    3 +
+ storefront-worker/src/analytics.js             |    2 +
+ storefront-worker/src/shipping.js              |   29 +-
+ storefront-worker/test/analytics.test.js       |    2 +
+ storefront-worker/test/shipping.test.js        |   30 +
+ 12 files changed, 209 insertions(+), 1654 deletions(-)
 ++ git rev-parse HEAD
-+ NEW_HEAD=8a1ba67379a43a9fd25f63867b514574ac1151b7
++ NEW_HEAD=53a05ae197f5be59acd838989f55c7f34c232f13
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -43,13 +35,12 @@ Already up to date.
 + chown -R 1000:1000 /srv/realitymanual-repo
 + LAST_BUILD_FILE=/root/ops-service-data/last-image-commit.txt
 ++ cat /root/ops-service-data/last-image-commit.txt
-+ LAST_BUILD_COMMIT=35b937365723ea9359ccbd57c0465468fbbcd8e5
++ LAST_BUILD_COMMIT=8a1ba67379a43a9fd25f63867b514574ac1151b7
 + NEEDS_REBUILD=1
-+ '[' -n 35b937365723ea9359ccbd57c0465468fbbcd8e5 ']'
-+ git cat-file -e '35b937365723ea9359ccbd57c0465468fbbcd8e5^{commit}'
-++ git diff --name-only 35b937365723ea9359ccbd57c0465468fbbcd8e5 8a1ba67379a43a9fd25f63867b514574ac1151b7 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
-+ '[' -z 'ops-service/server.js
-ops-service/src/manualFacebookCatalog.js
++ '[' -n 8a1ba67379a43a9fd25f63867b514574ac1151b7 ']'
++ git cat-file -e '8a1ba67379a43a9fd25f63867b514574ac1151b7^{commit}'
+++ git diff --name-only 8a1ba67379a43a9fd25f63867b514574ac1151b7 53a05ae197f5be59acd838989f55c7f34c232f13 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
++ '[' -z 'ops-service/src/manualFacebookCatalog.js
 ops-service/src/r2Storage.js' ']'
 + '[' 0 = 1 ']'
 + '[' 1 = 0 ']'
@@ -109,85 +100,80 @@ ops-service/src/r2Storage.js' ']'
 #0 building with "default" instance using docker driver
 
 #1 [internal] load build definition from Dockerfile
-#1 transferring dockerfile:
-#1 transferring dockerfile: 2.04kB 0.2s done
-#1 DONE 0.3s
+#1 transferring dockerfile: 2.04kB 0.0s done
+#1 DONE 0.0s
 
 #2 [internal] load metadata for docker.io/library/node:22-slim
-#2 DONE 1.1s
+#2 DONE 0.3s
 
 #3 [internal] load .dockerignore
 #3 transferring context: 136B done
 #3 DONE 0.0s
 
-#4 [internal] load build context
+#4 [ 1/10] FROM docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+#4 resolve docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 0.0s done
 #4 DONE 0.0s
 
-#5 [ 1/10] FROM docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
-#5 resolve docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 0.1s done
-#5 DONE 0.1s
+#5 [internal] load build context
+#5 transferring context: 41.66kB 0.0s done
+#5 DONE 0.0s
 
-#4 [internal] load build context
-#4 transferring context: 406.89kB 0.1s done
-#4 DONE 0.1s
-
-#6 [ 2/10] RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip make g++ git ca-certificates openssh-client ffmpeg     && update-ca-certificates     && python3 -m pip install --break-system-packages --no-cache-dir yt-dlp==2026.8.19     && rm -rf /var/lib/apt/lists/*
+#6 [ 3/10] WORKDIR /app
 #6 CACHED
 
-#7 [ 3/10] WORKDIR /app
+#7 [ 4/10] COPY package.json ./
 #7 CACHED
 
-#8 [ 4/10] COPY package.json ./
+#8 [ 5/10] RUN npm install --omit=dev
 #8 CACHED
 
-#9 [ 5/10] RUN npm install --omit=dev
+#9 [ 2/10] RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip make g++ git ca-certificates openssh-client ffmpeg     && update-ca-certificates     && python3 -m pip install --break-system-packages --no-cache-dir yt-dlp==2026.8.19     && rm -rf /var/lib/apt/lists/*
 #9 CACHED
 
 #10 [ 6/10] COPY server.js ./
-#10 DONE 0.2s
+#10 CACHED
 
 #11 [ 7/10] COPY src ./src
-#11 DONE 0.3s
+#11 DONE 0.2s
 
 #12 [ 8/10] COPY public ./public
-#12 DONE 1.3s
+#12 DONE 0.3s
 
 #13 [ 9/10] RUN mkdir -p /data /repo /home/node/.ssh && chown -R node:node /app /data /repo /home/node/.ssh && chmod 700 /home/node/.ssh
-#13 DONE 55.4s
+#13 DONE 22.5s
 
 #14 [10/10] RUN printf 'Host host.docker.internal\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n' > /home/node/.ssh/config     && chown node:node /home/node/.ssh/config && chmod 600 /home/node/.ssh/config
-#14 DONE 0.8s
+#14 DONE 0.3s
 
 #15 exporting to image
 #15 exporting layers
-#15 exporting layers 10.7s done
-#15 exporting manifest sha256:cd781a783bff0a1caedc82cbc29e2c61fec01beaa5949b4c89dcca969a26ba4a 0.0s done
-#15 exporting config sha256:d29def8bd604826b2f1044e4e1ff2e49e28797a15a89d6b22ca7518795b38c20 0.0s done
-#15 exporting attestation manifest sha256:c51f7a7ba9192f55ff58ee2e9854379e3c0e91646e9cdcd0399abceca97bf2e8 0.0s done
-#15 exporting manifest list sha256:c7a19eaf293a2c39643d16301e20af534b7816a74d8b453462c5e7fa20944ee6
-#15 exporting manifest list sha256:c7a19eaf293a2c39643d16301e20af534b7816a74d8b453462c5e7fa20944ee6 0.0s done
+#15 exporting layers 6.0s done
+#15 exporting manifest sha256:cc638f5499ce8f0324659cc39009368223be4c06bc3d1c47ea533efd07f82e2e 0.0s done
+#15 exporting config sha256:ba82ca53c00c44e1f01a439ddeee020b680675936a4221a11107e29afc929200 done
+#15 exporting attestation manifest sha256:972a99ac52cc77e74e91c82823db148fb8f64903d91db43a93cca55f674178da 0.0s done
+#15 exporting manifest list sha256:21e691f6bcf584d92c98a146774c4e35c3fda7a7fe08227098e0d11648d77857 0.0s done
 #15 naming to docker.io/library/rm-ops-service:latest done
 #15 unpacking to docker.io/library/rm-ops-service:latest
-#15 unpacking to docker.io/library/rm-ops-service:latest 4.5s done
-#15 DONE 15.4s
+#15 unpacking to docker.io/library/rm-ops-service:latest 2.7s done
+#15 DONE 8.8s
 + docker stop rm-ops-service
 rm-ops-service
 + docker rm rm-ops-service
 rm-ops-service
 + docker run -d --name rm-ops-service --restart unless-stopped -p 127.0.0.1:4001:4001 --add-host=host.docker.internal:host-gateway -v /root/ops-service-data:/data -v /root/realitymanual-backend-data:/store-data:ro -v /srv/realitymanual-repo:/repo -v /root/pm-ssh-key/pm_host_access:/home/node/.ssh/id_ed25519:ro --env-file /root/realitymanual-repo/ops-service/.env rm-ops-service
-a6fef9c85361d68b1d5f4f3a6b0e93a890c90d1a935220b0bf6fe0e82eae64ff
-+ echo 8a1ba67379a43a9fd25f63867b514574ac1151b7
+518c8011c4622edd787ced0e712a80fe4c0d809e137f1e77c32626df03a108c8
++ echo 53a05ae197f5be59acd838989f55c7f34c232f13
 ++ git -C /root/realitymanual-repo rev-parse --short HEAD
-+ echo 'rm-ops-service redeployed at 8a1ba67'
-rm-ops-service redeployed at 8a1ba67
++ echo 'rm-ops-service redeployed at 53a05ae'
+rm-ops-service redeployed at 53a05ae
 + docker image prune -f
 Deleted Images:
-untagged: sha256:0daecb14ba7b44d98851aef006721a1e30ba0206c600576807a6f9f39ac888b3
-deleted: sha256:0daecb14ba7b44d98851aef006721a1e30ba0206c600576807a6f9f39ac888b3
-deleted: sha256:b1f0e288b299bfbc332edbb978550975acd6b33c816c7a9d1f8e201c06e5bcc6
-deleted: sha256:7b506eed70a4ace2bb68828ab2917b6295bd2893ef886e0b3e8499c55bbdd3bd
+untagged: sha256:42838604f5b73856e45d692fbfda3547993adec6f7d05d14a2f5f0ea54903a81
+deleted: sha256:42838604f5b73856e45d692fbfda3547993adec6f7d05d14a2f5f0ea54903a81
+deleted: sha256:2d0c886a7c3c305afa7af88101be50d6f224c09a0f39c7421cebabe8dafac692
+deleted: sha256:583ac1b704208b0819069077387044a0a33790bfb882cc2f21629ca5c014b19d
 
-Total reclaimed space: 406MB
+Total reclaimed space: 15.66kB
 + docker builder prune -f --max-used-space 8GB
 Total:	0B
 ssh exit code: 0
