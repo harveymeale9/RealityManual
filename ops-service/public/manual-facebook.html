@@ -15,17 +15,21 @@
     .hint { border: 1px solid #305541; background: #102219; border-radius: 12px; padding: 14px 16px; margin: 20px 0; }
     .hint p { margin: 0; }
     .status { color: #b4cdbb; margin: 18px 0; }
-    .post { border: 1px solid #2a4635; border-radius: 14px; background: #0c1911; padding: 20px; margin: 16px 0; }
-    .heading { display: flex; gap: 14px; align-items: baseline; }
+    .post { border: 1px solid #2a4635; border-radius: 14px; background: #0c1911; padding: 20px; margin: 16px 0; transition: background-color .15s, border-color .15s; }
+    .post.is-done { border-color: #70f6a6; background: #163b29; }
+    .heading { display: grid; grid-template-columns: 2.5em minmax(0, 1fr) auto; gap: 14px; align-items: start; }
     .rank { color: #70f6a6; font-weight: 800; min-width: 2.5em; }
     h2 { font-size: 1.25rem; margin: 0; line-height: 1.3; }
+    .done-toggle { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; color: #cde6d5; font-weight: 700; white-space: nowrap; }
+    .done-toggle input { width: 21px; height: 21px; margin: 0; cursor: pointer; accent-color: #70f6a6; }
+    .done-toggle input:focus-visible { outline: 3px solid white; outline-offset: 3px; }
     .meta { color: #91aa98; font-size: .9rem; margin: 8px 0 14px 2.5em; }
     .description { white-space: pre-wrap; overflow-wrap: anywhere; background: #07110d; border: 1px solid #233b2c; border-radius: 9px; padding: 13px; max-height: 210px; overflow: auto; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
     button, .download { cursor: pointer; border: 1px solid #66d795; border-radius: 9px; background: #70f6a6; color: #07110d; font: 700 1rem system-ui, sans-serif; padding: 10px 14px; text-decoration: none; }
     button.secondary, .download.secondary { background: transparent; color: #70f6a6; }
     button:focus-visible, a:focus-visible { outline: 3px solid white; outline-offset: 3px; }
-    @media (max-width: 600px) { .top { display: block; } .meta { margin-left: 0; } }
+    @media (max-width: 600px) { .top { display: block; } .heading { grid-template-columns: 2.5em minmax(0, 1fr); } .done-toggle { grid-column: 2; } .meta { margin-left: 0; } }
   </style>
 </head>
 <body>
@@ -33,7 +37,7 @@
     <div><h1>Facebook post library</h1><p>Finished, quality-checked videos. Best measured performers first.</p></div>
     <a href="/">Content Studio</a>
   </header>
-  <div class="hint"><p>Pick a video, download it, then copy its Facebook description. The title is already the first line. Performance ranking uses measured views across connected platforms, so counts are directional rather than perfectly comparable. For long-form, use the smaller quality-checked 1080p copy for everyday posting, or choose the much larger original 4K master. Reels are the best finished copies still available, at least 720×1280; the 720p Facebook archives are labelled below.</p></div>
+  <div class="hint"><p>Pick a video, download it, then copy its Facebook description. Tick Done after posting; checked cards stay green on this device. The title is already the first line. Performance ranking uses measured views across connected platforms, so counts are directional rather than perfectly comparable. For long-form, use the smaller quality-checked 1080p copy for everyday posting, or choose the much larger original 4K master. Reels are the best finished copies still available, at least 720×1280; the 720p Facebook archives are labelled below.</p></div>
   <div class="status" id="status">Loading verified videos…</div>
   <main id="posts"></main>
   <script>
@@ -54,7 +58,22 @@
         const heading = document.createElement('div'); heading.className = 'heading';
         const rank = document.createElement('span'); rank.className = 'rank'; rank.textContent = '#' + (index + 1);
         const title = document.createElement('h2'); title.textContent = post.title;
-        heading.append(rank, title);
+        const doneLabel = document.createElement('label'); doneLabel.className = 'done-toggle';
+        const done = document.createElement('input'); done.type = 'checkbox';
+        done.setAttribute('aria-label', 'Done: ' + post.title);
+        const doneText = document.createElement('span'); doneText.textContent = 'Done';
+        const doneKey = 'rm-manual-facebook-done-v1:' + post.id;
+        try { done.checked = localStorage.getItem(doneKey) === '1'; } catch (_) {}
+        card.classList.toggle('is-done', done.checked);
+        done.addEventListener('change', function () {
+          card.classList.toggle('is-done', done.checked);
+          try {
+            if (done.checked) localStorage.setItem(doneKey, '1');
+            else localStorage.removeItem(doneKey);
+          } catch (_) {}
+        });
+        doneLabel.append(done, doneText);
+        heading.append(rank, title, doneLabel);
         const meta = document.createElement('div'); meta.className = 'meta';
         const format = post.contentType === 'longform' ? 'Long-form' : 'Short / Reel';
         meta.textContent = format + ' · ' + post.width + '×' + post.height + ' · ' +

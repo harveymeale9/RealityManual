@@ -25648,3 +25648,17 @@ Disk usage fell from 78 GiB to 72 GiB on the 96 GiB filesystem, with free
 space increasing from 19 GiB to 25 GiB. n8n retirement alone does not meet
 the requested 30–40 GiB used target; that requires the separate media and
 other-service retention review described above.
+
+## Manual Facebook posting checklist (2026-12-15)
+
+Harvey asked for a Done checkbox beside each video in the manual Facebook
+library. The page now gives a checked card a distinct green background and
+border. Completion is keyed by the stable piece ID in browser localStorage,
+so it survives page refresh and changes in performance ranking without
+altering the video, description, or download. Unticking restores the normal
+card; storage failures still allow a temporary in-page visual change. The
+page explicitly says this checklist is saved on this device, not shared
+across browsers. A 390px Chromium regression test exercises checking,
+refresh persistence, unchecking, independent card state, color change, and
+mobile overflow. This is a frontend-only change and requires no ops-service
+container restart.
