@@ -63,6 +63,7 @@
   let checkoutPaused = false;
   let lastShippingError = false;
   let shippingOption = 'auto';
+  let recoverablePayment = null;
 
   const ctaSource = new URLSearchParams(window.location.search).get('cta_source') || '';
   const checkoutArrivalEvent = {
@@ -466,10 +467,11 @@
     submitButton.textContent = 'Check order status above';
   }
 
-  async function reconcilePaymentBeforeWarning(confirmationUrl, orderId, reason) {
+  async function reconcilePaymentBeforeWarning(confirmationUrl, orderResponse, reason, valuesFingerprint, quotedTotalCents) {
     // Stripe may time out in this browser after its webhook has already
     // confirmed payment. Check our own order record before telling a paid
     // customer that their payment is uncertain.
+    const orderId = orderResponse.order_id;
     submitButton.textContent = 'Checking payment status…';
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -486,6 +488,26 @@
       } catch { /* A failed status check must never authorize another charge. */ }
       if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 2000));
     }
+    // The webhook may still be late. Stripe's own read-only status can
+    // distinguish an unstarted attempt from a payment that might complete.
+    // Reuse the same PaymentIntent on retry; never create another order here.
+    try {
+      const result = await withTimeout(stripe.retrievePaymentIntent(orderResponse.client_secret), 8000);
+      const intent = result && result.paymentIntent;
+      if (intent?.status === 'succeeded') {
+        window.location.assign(confirmationUrl);
+        return;
+      }
+      if (intent?.status === 'requires_payment_method' && Number(intent.amount_received || 0) === 0) {
+        recoverablePayment = { orderResponse, valuesFingerprint, quotedTotalCents };
+        showFormError('Your payment did not complete. You can try again securely with this same order; no second order will be created.',
+          `payment_uncertain:${reason}`, orderId);
+        submitButton.disabled = false;
+        submitButton.textContent = 'Try secure payment again';
+        return;
+      }
+    } catch { /* If Stripe cannot confirm its state, keep payment locked. */ }
+    recoverablePayment = null;
     showPaymentUncertain(confirmationUrl, orderId, reason);
   }
 
@@ -597,6 +619,13 @@
     if (lastQuote.voucherInvalid) {
       setFieldError('voucher_code', 'This code was not applied. You can correct it or continue at the full price shown below.');
     }
+    const valuesFingerprint = JSON.stringify(values);
+    if (recoverablePayment && (recoverablePayment.valuesFingerprint !== valuesFingerprint ||
+        recoverablePayment.quotedTotalCents !== currentTotalCents)) {
+      showFormError('Your order details changed after the payment interruption. Please restore the previous details to retry this order, or contact support before starting a new one.',
+        'checkout_quote_changed');
+      return;
+    }
 
     submitButton.disabled = true;
     submitButton.textContent = 'Processing…';
@@ -627,8 +656,8 @@
       return;
     }
 
-    let orderResponse;
-    try {
+    let orderResponse = recoverablePayment?.orderResponse;
+    if (!orderResponse) try {
       const res = await fetch(`${API_BASE_URL}/api/checkout/create-payment-intent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -692,16 +721,19 @@
         confirmParams: { return_url: confirmationUrl },
       }), 35000));
     } catch (error) {
-      await reconcilePaymentBeforeWarning(confirmationUrl, orderResponse.order_id,
-        error?.message === 'payment_step_timeout' ? 'confirm_timeout' : 'confirm_exception');
+      await reconcilePaymentBeforeWarning(confirmationUrl, orderResponse,
+        error?.message === 'payment_step_timeout' ? 'confirm_timeout' : 'confirm_exception',
+        valuesFingerprint, currentTotalCents);
       return;
     }
 
     if (confirmError) {
       if (!['card_error', 'validation_error'].includes(confirmError.type)) {
-        await reconcilePaymentBeforeWarning(confirmationUrl, orderResponse.order_id, 'confirm_non_card_error');
+        await reconcilePaymentBeforeWarning(confirmationUrl, orderResponse, 'confirm_non_card_error',
+          valuesFingerprint, currentTotalCents);
         return;
       }
+      recoverablePayment = null;
       showFormError(confirmError.message || 'Your payment could not be completed. Please try again.', 'payment_declined');
       submitButton.disabled = false;
       submitButton.textContent = `Pay ${formatCents(currentTotalCents)}`;
