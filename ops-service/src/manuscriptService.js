@@ -26,6 +26,37 @@ function pages() {
   });
 }
 
+function manuscriptMarkdown(manuscriptPages) {
+  const contents = [];
+  const body = [];
+  let inSubsection = false;
+  for (const page of manuscriptPages) {
+    for (const rawLine of page.text.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (/^==END PAGE \d+==$/.test(line)) {
+        continue;
+      } else if (/^Section\s+[IVXLCDM]+\s*[-:]\s*.+$/i.test(line)) {
+        contents.push('- ' + line + ' (p. ' + page.page + ')');
+        body.push('## ' + line);
+        inSubsection = false;
+      } else if (/^[IVXLCDM]+\.\s+[A-Z][A-Z0-9 ,&’'\-?:;()]+$/.test(line)) {
+        contents.push('  - ' + line + ' (p. ' + page.page + ')');
+        body.push('### ' + line);
+        inSubsection = true;
+      } else if (/^Rule\s+[IVXLCDM]+:\s+.+$/.test(line)) {
+        contents.push((inSubsection ? '    ' : '  ') + '- ' + line + ' (p. ' + page.page + ')');
+        body.push((inSubsection ? '#### ' : '### ') + line);
+      } else if (line.startsWith('*IMAGE:')) {
+        body.push('_' + line.slice(1, -1) + '_');
+      } else {
+        body.push(rawLine);
+      }
+    }
+  }
+  return '# The Reality Manual\n\n## Contents\n\n' + contents.join('\n') +
+    '\n\n---\n\n' + body.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
 function fallbackExcerpt(text) {
   const paragraph = String(text || '').split(/\n\s*\n/).map(function (part) { return part.trim(); }).find(function (part) {
     return part.length > 60;
@@ -192,6 +223,13 @@ function setup(db, options) {
     // unpublished manuscript remains private while still being a one-tap
     // download from Harvey's logged-in phone or desktop.
     res.download(corpus.loadManuscript().file, 'The Reality Manual - Complete Manuscript.txt');
+  });
+  router.get('/markdown', function (req, res) {
+    // The parent router is admin-only. Keep the full manuscript private while
+    // offering a Markdown copy with an indented contents list and real headings.
+    res.set('Content-Disposition', 'attachment; filename="The Reality Manual - Manuscript.md"');
+    res.set('Cache-Control', 'private, no-store');
+    res.type('text/markdown; charset=utf-8').send(manuscriptMarkdown(corpus.loadManuscript().pages));
   });
   router.get('/text', function (req, res) {
     // Text & copy mode is deliberately one continuous document. Returning
