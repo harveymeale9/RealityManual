@@ -24,16 +24,17 @@ test('timed-out confirmation retries the same intent only after Stripe says no p
     executablePath: '/root/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--no-sandbox'] });
   t.after(() => browser.close());
 
-  async function checkout(stripeStatus) {
+  async function checkout(stripeStatus, firstErrorType = null) {
     const page = await browser.newPage();
-    await page.addInitScript((status) => {
+    await page.addInitScript(({ status, errorType }) => {
       window.__stripeStatus = status;
+      window.__firstErrorType = errorType;
       window.__confirmCount = 0;
       window.__confirmedSecrets = [];
       const originalSetTimeout = window.setTimeout;
       window.setTimeout = (callback, delay, ...args) => originalSetTimeout(callback,
         delay === 35000 || delay === 2000 ? 15 : delay, ...args);
-    }, stripeStatus);
+    }, { status: stripeStatus, errorType: firstErrorType });
     await page.route('https://js.stripe.com/v3/', (route) => route.fulfill({ contentType: 'text/javascript', body: `
       window.Stripe = () => ({
         elements: () => ({ create: () => ({ mount() {}, on(_name, callback) { callback(); } }),
@@ -41,7 +42,9 @@ test('timed-out confirmation retries the same intent only after Stripe says no p
         confirmPayment: ({ clientSecret }) => {
           window.__confirmCount++;
           window.__confirmedSecrets.push(clientSecret);
-          return window.__confirmCount === 1 ? new Promise(() => {}) :
+          return window.__confirmCount === 1 ?
+            (window.__firstErrorType ? Promise.resolve({ error: { type: window.__firstErrorType,
+              message: 'Mock non-card error' } }) : new Promise(() => {})) :
             Promise.resolve({ error: { type: 'card_error', message: 'Mock card decline' } });
         },
         retrievePaymentIntent: async () => ({ paymentIntent: {
@@ -50,10 +53,15 @@ test('timed-out confirmation retries the same intent only after Stripe says no p
       });
     ` }));
     let created = 0;
+    const recorded = [];
     await page.route('https://api.realitymanual.com/**', (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === '/api/checkout/availability') return route.fulfill({ json: { available: true } });
       if (url.pathname === '/api/config/stripe') return route.fulfill({ json: { publishable_key: 'pk_test_mock' } });
+      if (url.pathname === '/api/analytics/event') {
+        recorded.push(JSON.parse(route.request().postData()));
+        return route.fulfill({ status: 204 });
+      }
       if (url.pathname === '/api/shipping/calculate') return route.fulfill({ json: {
         book_subtotal_cents: 6500, voucher_discount_cents: 0, shipping_price_cents: 1700,
         total_price_cents: 8200, shipping_option: 'tracked',
@@ -79,7 +87,7 @@ test('timed-out confirmation retries the same intent only after Stripe says no p
     await page.fill('#postal_code', '10001');
     await page.locator('#summary-total').getByText('$82.00').waitFor();
     await page.locator('#submit-button').click();
-    return { page, created: () => created };
+    return { page, created: () => created, recorded };
   }
 
   const retry = await checkout('requires_payment_method');
@@ -109,4 +117,11 @@ test('timed-out confirmation retries the same intent only after Stripe says no p
   t.after(() => paid.page.close());
   await paid.page.waitForURL('**/confirmation.html?order=11111111-1111-4111-8111-111111111111');
   assert.equal(paid.created(), 1);
+
+  const integration = await checkout('requires_payment_method', 'invalid_request_error');
+  t.after(() => integration.page.close());
+  await integration.page.getByRole('button', { name: 'Try secure payment again' }).waitFor();
+  assert(integration.recorded.some((event) => event.event_name === 'checkout_form_error' &&
+    event.error_code === 'payment_uncertain:confirm_non_card_error_integration'));
+  assert.equal(integration.created(), 1);
 });

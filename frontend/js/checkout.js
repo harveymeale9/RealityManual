@@ -143,7 +143,9 @@
     clearFormError();
     let setupStage = 'availability_request';
     try {
-      const availability = await fetch(`${API_BASE_URL}/api/checkout/availability`, { cache: 'no-store' });
+      const availability = await fetch(`${API_BASE_URL}/api/checkout/availability`, {
+        cache: 'no-store', signal: AbortSignal.timeout(10000),
+      });
       setupStage = 'availability_response';
       if (!availability.ok) throw new Error('checkout_availability_unavailable');
       checkoutPaused = !(await availability.json()).available;
@@ -153,7 +155,9 @@
         return;
       }
       setupStage = 'config_request';
-      const response = await fetch(`${API_BASE_URL}/api/config/stripe`);
+      const response = await fetch(`${API_BASE_URL}/api/config/stripe`, {
+        signal: AbortSignal.timeout(10000),
+      });
       setupStage = 'config_response';
       if (!response.ok) throw new Error('stripe_config_unavailable');
       const { publishable_key: publishableKey } = await response.json();
@@ -421,6 +425,15 @@
         (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'shipping_quote_failed:timeout' :
         'shipping_quote_failed:network';
       showFormError(err.message || 'We could not calculate shipping for that address. Please check the country and postal code.', quoteErrorCode);
+      if (quoteErrorCode !== 'shipping_quote_rejected') {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn';
+        retry.textContent = 'Retry shipping price';
+        retry.style.marginTop = '0.75rem';
+        retry.addEventListener('click', updateShipping);
+        errorBanner.appendChild(retry);
+      }
     }
   }
 
@@ -774,7 +787,9 @@
 
     if (confirmError) {
       if (!['card_error', 'validation_error'].includes(confirmError.type)) {
-        await reconcilePaymentBeforeWarning(confirmationUrl, orderResponse, 'confirm_non_card_error',
+        const safeClass = ({ api_error: 'provider', api_connection_error: 'provider',
+          invalid_request_error: 'integration' })[confirmError.type] || 'other';
+        await reconcilePaymentBeforeWarning(confirmationUrl, orderResponse, `confirm_non_card_error_${safeClass}`,
           valuesFingerprint, currentTotalCents);
         return;
       }

@@ -12,6 +12,9 @@ const CHECKOUT_ERROR_CODES = new Set([
   'payment_config_error:element_mount',
   'payment_uncertain:confirm_timeout', 'payment_uncertain:confirm_exception',
   'payment_uncertain:confirm_non_card_error',
+  'payment_uncertain:confirm_non_card_error_provider',
+  'payment_uncertain:confirm_non_card_error_integration',
+  'payment_uncertain:confirm_non_card_error_other',
 ]);
 const QUOTE_STATE_CODES = new Set(['needs_postcode', 'requested', 'stale_retry', 'applied', 'failed']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -24,10 +24,11 @@ test('a missing Stripe script recovers automatically or through an in-page retry
     executablePath: '/root/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--no-sandbox'] });
   t.after(() => browser.close());
 
-  async function openCheckout(scriptFailures) {
+  async function openCheckout(scriptFailures, quoteFailures = 0) {
     const page = await browser.newPage();
     t.after(() => page.close());
     let scriptRequests = 0;
+    let quoteRequests = 0;
     await page.route('https://js.stripe.com/v3/', (route) => {
       scriptRequests++;
       if (scriptRequests <= scriptFailures) return route.abort('failed');
@@ -41,10 +42,19 @@ test('a missing Stripe script recovers automatically or through an in-page retry
       const pathname = new URL(route.request().url()).pathname;
       if (pathname === '/api/checkout/availability') return route.fulfill({ json: { available: true } });
       if (pathname === '/api/config/stripe') return route.fulfill({ json: { publishable_key: 'pk_test_mock' } });
+      if (pathname === '/api/shipping/calculate') {
+        quoteRequests++;
+        if (quoteRequests <= quoteFailures) return route.fulfill({ status: 500,
+          json: { message: 'Unable to calculate shipping right now.' } });
+        return route.fulfill({ json: { book_subtotal_cents: 6500, voucher_discount_cents: 0,
+          shipping_price_cents: 1700, total_price_cents: 8200,
+          shipping_option: 'tracked', shipping_options: [{ option: 'tracked', priceCents: 1700 }],
+          quantity: 1, shipping_upgraded: false, voucher_invalid: false } });
+      }
       return route.fulfill({ status: 204 });
     });
     await page.goto(`http://127.0.0.1:${server.address().port}/checkout.html`);
-    return { page, scriptRequests: () => scriptRequests };
+    return { page, scriptRequests: () => scriptRequests, quoteRequests: () => quoteRequests };
   }
 
   const automatic = await openCheckout(1);
@@ -60,4 +70,14 @@ test('a missing Stripe script recovers automatically or through an in-page retry
   await manual.page.waitForFunction(() => !document.getElementById('submit-button').disabled);
   assert.equal(manual.scriptRequests(), 3);
   assert.equal(await manual.page.locator('#form-error-banner').isVisible(), false);
+
+  const quote = await openCheckout(0, 1);
+  await quote.page.selectOption('#country_code', 'US');
+  await quote.page.fill('#postal_code', '10001');
+  await quote.page.getByRole('button', { name: 'Retry shipping price' }).waitFor();
+  const beforeRetry = quote.quoteRequests();
+  await quote.page.getByRole('button', { name: 'Retry shipping price' }).click();
+  await quote.page.getByText('$82.00', { exact: true }).first().waitFor();
+  assert(quote.quoteRequests() > beforeRetry);
+  assert.equal(await quote.page.locator('#form-error-banner').isVisible(), false);
 });
