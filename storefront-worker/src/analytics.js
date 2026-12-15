@@ -8,7 +8,8 @@ const CHECKOUT_ERROR_CODES = new Set([
   'payment_element_error:provider', 'payment_element_error:integration',
   'payment_config_error:availability_request', 'payment_config_error:availability_response',
   'payment_config_error:config_request', 'payment_config_error:config_response',
-  'payment_config_error:stripe_setup', 'payment_config_error:element_mount',
+  'payment_config_error:stripe_setup', 'payment_config_error:stripe_sdk_unavailable',
+  'payment_config_error:element_mount',
   'payment_uncertain:confirm_timeout', 'payment_uncertain:confirm_exception',
   'payment_uncertain:confirm_non_card_error',
 ]);

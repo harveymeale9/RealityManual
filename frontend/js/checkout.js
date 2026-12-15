@@ -60,6 +60,8 @@
   let checkoutStartedTracked = false;
   let stripe = null;
   let elements = null;
+  let stripeSetupInProgress = false;
+  let stripeSetupGeneration = 0;
   let checkoutPaused = false;
   let lastShippingError = false;
   let shippingOption = 'auto';
@@ -111,7 +113,34 @@
     );
   }
 
+  function ensureStripeSdk() {
+    if (typeof window.Stripe === 'function') return Promise.resolve();
+    // The static script above can fail on a transient connection. Retry its
+    // official URL once before asking the shopper to intervene.
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      let finished = false;
+      const finish = (error) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        if (error) { script.remove(); reject(error); } else resolve();
+      };
+      const timer = setTimeout(() => finish(new Error('stripe_sdk_timeout')), 8000);
+      script.src = 'https://js.stripe.com/v3/';
+      script.async = true;
+      script.onload = () => finish(typeof window.Stripe === 'function' ? null : new Error('stripe_sdk_missing'));
+      script.onerror = () => finish(new Error('stripe_sdk_load_failed'));
+      document.head.appendChild(script);
+    });
+  }
+
   async function initializeStripe() {
+    if (stripeSetupInProgress) return;
+    stripeSetupInProgress = true;
+    const generation = ++stripeSetupGeneration;
+    submitButton.disabled = true;
+    clearFormError();
     let setupStage = 'availability_request';
     try {
       const availability = await fetch(`${API_BASE_URL}/api/checkout/availability`, { cache: 'no-store' });
@@ -130,8 +159,10 @@
       const { publishable_key: publishableKey } = await response.json();
       if (!publishableKey || !publishableKey.startsWith('pk_')) throw new Error('stripe_config_invalid');
 
+      setupStage = 'stripe_sdk_unavailable';
+      await ensureStripeSdk();
       setupStage = 'stripe_setup';
-      stripe = Stripe(publishableKey);
+      stripe = window.Stripe(publishableKey);
       elements = stripe.elements({
         mode: 'payment',
         amount: BOOK_PRICE_CENTS,
@@ -162,10 +193,24 @@
       setupStage = 'element_mount';
       paymentElement.mount('#payment-element');
       paymentElement.on('ready', () => {
-        submitButton.disabled = checkoutPaused;
+        if (generation === stripeSetupGeneration) submitButton.disabled = checkoutPaused;
       });
     } catch (err) {
-      showFormError('Secure payment options could not be loaded. Please refresh the page and try again.', `payment_config_error:${setupStage}`);
+      showFormError('Secure payment options could not be loaded. Try again below; if it still fails, refresh the page.', `payment_config_error:${setupStage}`);
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'btn';
+      retry.textContent = 'Retry secure payment';
+      retry.style.marginTop = '0.75rem';
+      retry.addEventListener('click', () => {
+        document.getElementById('payment-element').replaceChildren();
+        stripe = null;
+        elements = null;
+        initializeStripe();
+      });
+      errorBanner.appendChild(retry);
+    } finally {
+      stripeSetupInProgress = false;
     }
   }
 
