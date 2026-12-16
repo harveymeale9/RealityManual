@@ -25662,3 +25662,21 @@ across browsers. A 390px Chromium regression test exercises checking,
 refresh persistence, unchecking, independent card state, color change, and
 mobile overflow. This is a frontend-only change and requires no ops-service
 container restart.
+
+## Content Ideation retirement (2026-12-16)
+
+Harvey confirmed he never uses the standalone Content Ideation authoring and
+generation workspace and requested its complete removal. The tab, script,
+dedicated styling, API/router, background proposal jobs, curation-signal hook,
+and feature-only tests and source modules were removed. The eight dedicated
+`ideation_*` SQLite tables are removed after the new service is deployed,
+followed by VACUUM. This does not delete accepted ideas already transferred
+to ordinary `pieces` records, the Content Pipeline's Rough Ideas/Big Ideas
+stages, the manuscript reader/search, or outline-learning history. The latter
+services still use the shared corpus, doctrine, and provider modules whose
+historical filenames begin with `ideation`.
+
+Disk impact is modest: the eight dedicated tables occupied under 1 MiB of a
+roughly 197 MiB ops database before removal. Large media and historical DB
+backups account for far more of the host's disk use. A stale
+`#content-ideation` bookmark now falls back to the normal first tab.

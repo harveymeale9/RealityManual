@@ -211,6 +211,17 @@ test('Content Analytics remains available while the Research navigation is remov
   assert.match(style, /\.content-overall-popup\[hidden\]\{display:none\}/);
 });
 
+test('Content Ideation is removed without removing the Rough Ideas pipeline or manuscript', function () {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.doesNotMatch(app, /content-ideation|RMIdeation/);
+  assert.doesNotMatch(page, /content-ideation|ideation\.js/);
+  assert.doesNotMatch(server, /\/api\/ideation|ideationService/);
+  assert.match(app, /data-board-jump="ideation">Rough Ideas/);
+  assert.match(app, /RMManuscript\.mount\(panelMain\)/);
+});
+
 test('comment watch flags existing and newly increased counts until reviewed without duplicate rebound alerts', async function () {
   const db = new Database(':memory:');
   const piece = { id: 'piece-1', title: 'Example', stage: 'live', youtubeVideoId: 'yt-1',

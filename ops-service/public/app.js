@@ -67,7 +67,6 @@
       ] },
     { label: 'Content Ops', tabs: [
         { id: 'content-ops', label: 'Content Pipeline' },
-        { id: 'content-ideation', label: 'Content Ideation' },
         { id: 'editor', label: 'Editor' },
         { id: 'upload-files', label: 'Content Production' },
         { id: 'settings', label: 'Content Settings' }
@@ -1673,7 +1672,6 @@
     // Editor provides its own in-flow mobile return link so the global fixed
     // bubble cannot cover crop/format/review controls while Harvey scrolls.
     if (backFab) backFab.classList.toggle('show', active !== 'project-manager' && active !== 'editor');
-    panelMain.classList.toggle('panel-main--ideation', active === 'content-ideation');
     panelMain.classList.toggle('panel-main--manuscript', active === 'manuscript');
     panelMain.classList.toggle('panel-main--mailbox', active === 'mailbox');
     panelMain.classList.toggle('panel-main--website-analytics', active === 'website-analytics');
@@ -1692,8 +1690,6 @@
     } else if (active === 'content-ops') {
       panelMain.innerHTML = OPS_MARKUP;
       bootContentOps();
-    } else if (active === 'content-ideation') {
-      window.RMIdeation.mount(panelMain);
     } else if (active === 'manuscript') {
       window.RMManuscript.mount(panelMain);
     } else if (active === 'upload-files') {

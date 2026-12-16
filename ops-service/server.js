@@ -20,7 +20,6 @@ const positiveComments = require('./src/positiveComments');
 const youtubeDescription = require('./src/youtubeDescription');
 const socialDescription = require('./src/socialDescription');
 const tiktokAuth = require('./src/tiktokAuth');
-const ideationService = require('./src/ideationService');
 const outlineLearningService = require('./src/outlineLearningService');
 const manuscriptService = require('./src/manuscriptService');
 const mailboxService = require('./src/mailboxService');
@@ -1088,15 +1087,10 @@ const videoEditor = videoEditorService.setup({
   handoffToProduction: sendEditorProjectToProduction
 });
 app.use('/api/editor', requireEditorAuth, videoEditor.router);
-// Content Ideation is an admin-only authoring/agent surface. It has its
-// own normalized tables but transfers accepted work into the existing
-// pieces record/Kanban model.
-const ideation = ideationService.setup(db);
-app.use('/api/ideation', requireAuth, ideation.router);
 // Durable Big Idea -> Outline Started -> Active Pieces -> Outline Completed snapshots and
 // learned drafting guidance. Admin-only: snapshots contain Harvey's private
 // in-progress writing, and the analyzer uses the same private agent boundary
-// as Content Ideation.
+// as the former Content Ideation feature.
 const outlineLearning = outlineLearningService.setup(db);
 app.use('/api/outline-learning', requireAuth, outlineLearning.router);
 // Desktop manuscript reader: page text plus restart-safe, AI-ranked
@@ -2471,13 +2465,6 @@ app.put('/api/store/:storeName/:id', function (req, res) {
       // Tracking must never block Harvey's primary Kanban save. The write is
       // already durable; surface the auxiliary failure in logs for repair.
       console.error('[outline-learning] failed to capture piece', id, error.message);
-    }
-  }
-  if (storeName === 'pieces' && req.sessionRole !== 'youtube-reviewer' && record.stage === 'big_ideas') {
-    try {
-      ideation.recordBigIdeaPiece(record, existingPiece ? existingPiece.stage : null);
-    } catch (error) {
-      console.error('[ideation] failed to record Big Ideas curation signal for piece', id, error.message);
     }
   }
   res.json(record);
