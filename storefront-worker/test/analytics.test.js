@@ -96,11 +96,28 @@ test('checkout diagnostics keep fixed failure stages and link uncertain payments
   assert.equal((await sendEvent({ error_code: 'payment_element_error:card_number_1234' })).status, 400);
   assert.equal((await sendEvent({ error_code: 'payment_uncertain:confirm_timeout', country: 'US', order_id: orderId })).status, 204);
   assert.equal((await sendEvent({ error_code: 'payment_uncertain:confirm_non_card_error_integration', order_id: orderId })).status, 204);
+  assert.equal((await sendEvent({ error_code: 'payment_uncertain:confirm_non_card_error_integration', order_id: orderId,
+    stripe_error_type: 'invalid_request_error', stripe_error_code: 'payment_intent_unexpected_state',
+    stripe_error_param: 'payment_method_data[card]', stripe_request_id: 'req_123456789012',
+    stripe_error_message: 'Private buyer@example.test' })).status, 204);
   assert.equal((await sendEvent({ error_code: 'payment_uncertain:card_number_1234', order_id: orderId })).status, 400);
   const stored = sqlite.prepare("SELECT classification_reason,order_id FROM analytics_events WHERE classification_reason LIKE 'payment_uncertain:%'").get();
   assert.equal(stored.classification_reason, 'payment_uncertain:confirm_timeout');
   assert.equal(stored.order_id, orderId);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM analytics_events WHERE classification_reason='payment_config_error:config_request'").get().n, 1);
+  const diagnostic = sqlite.prepare("SELECT service,order_id,error_type,error_message FROM error_logs WHERE service='stripe_client' AND error_type LIKE '%payment_intent_unexpected_state%'").get();
+  assert.equal(diagnostic.order_id, orderId);
+  assert.match(diagnostic.error_type, /code=payment_intent_unexpected_state/);
+  assert.match(diagnostic.error_type, /param=payment_method_data\[card\]/);
+  assert.match(diagnostic.error_type, /req=req_123456789012/);
+  assert.equal(JSON.stringify(diagnostic).includes('buyer@example.test'), false);
+  assert.equal((await sendEvent({ error_code: 'payment_uncertain:confirm_non_card_error_integration', order_id: orderId,
+    stripe_error_type: 'invalid_request_error', stripe_error_code: 'buyer@example.test',
+    stripe_error_param: 'payment_method_data[buyer@example.test]',
+    stripe_request_id: 'req_buyer@example.test' })).status, 204);
+  const rejectedDetail = sqlite.prepare("SELECT error_type FROM error_logs WHERE service='stripe_client' ORDER BY created_at DESC, rowid DESC LIMIT 1").get();
+  assert.match(rejectedDetail.error_type, /code=unknown\|param=unknown\|req=unknown/);
+  assert.equal(rejectedDetail.error_type.includes('buyer@example.test'), false);
   sqlite.close();
 });
 

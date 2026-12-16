@@ -511,7 +511,23 @@
     return `$${(cents / 100).toFixed(2)}`;
   }
 
-  function showFormError(message, code, orderId = null) {
+  function safeStripeDiagnostic(error) {
+    const diagnostic = {};
+    if (['api_error', 'api_connection_error', 'invalid_request_error', 'idempotency_error'].includes(error?.type)) {
+      diagnostic.stripe_error_type = error.type;
+    }
+    // Only machine-readable Stripe identifiers and parameter names may leave
+    // the browser. Never send Stripe's free-text message or payment details.
+    if (/^[a-z][a-z0-9_]{0,63}$/.test(error?.code || '')) diagnostic.stripe_error_code = error.code;
+    if (/^(?:amount|currency|client_secret|return_url|payment_method(?:_data|_options|_types)?|mandate_data|setup_future_usage|confirm)(?:\[[a-z_]{1,32}\]){0,4}$/.test(error?.param || '')) {
+      diagnostic.stripe_error_param = error.param;
+    }
+    const requestId = error?.request_id || error?.requestId;
+    if (/^req_[A-Za-z0-9]{8,64}$/.test(requestId || '')) diagnostic.stripe_request_id = requestId;
+    return diagnostic;
+  }
+
+  function showFormError(message, code, orderId = null, diagnostic = null) {
     errorBanner.textContent = message;
     errorBanner.classList.add('visible');
     // Never send names, emails, phone numbers, addresses, postcodes, voucher
@@ -522,12 +538,14 @@
         error_code: code,
       };
       if (code.startsWith('payment_uncertain:') && orderId) event.order_id = orderId;
+      if (diagnostic && (code.startsWith('payment_uncertain:confirm_non_card_error_') ||
+          code === 'payment_element_error:integration')) Object.assign(event, diagnostic);
       RMAnalytics.track('checkout_form_error', event);
     }
   }
 
-  function showPaymentUncertain(confirmationUrl, orderId, reason) {
-    showFormError('We cannot confirm your payment yet. Please do not pay again. Check your order status here, and watch your email for an update.', `payment_uncertain:${reason}`, orderId);
+  function showPaymentUncertain(confirmationUrl, orderId, reason, diagnostic = null) {
+    showFormError('We cannot confirm your payment yet. Please do not pay again. Check your order status here, and watch your email for an update.', `payment_uncertain:${reason}`, orderId, diagnostic);
     const link = document.createElement('a');
     link.href = confirmationUrl;
     link.textContent = 'Check order status';
@@ -537,7 +555,7 @@
     submitButton.textContent = 'Check order status above';
   }
 
-  async function reconcilePaymentBeforeWarning(confirmationUrl, orderResponse, reason, valuesFingerprint, quotedTotalCents) {
+  async function reconcilePaymentBeforeWarning(confirmationUrl, orderResponse, reason, valuesFingerprint, quotedTotalCents, diagnostic = null) {
     // Stripe may time out in this browser after its webhook has already
     // confirmed payment. Check our own order record before telling a paid
     // customer that their payment is uncertain.
@@ -571,14 +589,14 @@
       if (intent?.status === 'requires_payment_method' && Number(intent.amount_received || 0) === 0) {
         recoverablePayment = { orderResponse, valuesFingerprint, quotedTotalCents };
         showFormError('Your payment did not complete. You can try again securely with this same order; no second order will be created.',
-          `payment_uncertain:${reason}`, orderId);
+          `payment_uncertain:${reason}`, orderId, diagnostic);
         submitButton.disabled = false;
         submitButton.textContent = 'Try secure payment again';
         return;
       }
     } catch { /* If Stripe cannot confirm its state, keep payment locked. */ }
     recoverablePayment = null;
-    showPaymentUncertain(confirmationUrl, orderId, reason);
+    showPaymentUncertain(confirmationUrl, orderId, reason, diagnostic);
   }
 
   function withTimeout(promise, milliseconds) {
@@ -720,7 +738,8 @@
         invalid_request_error: 'integration',
       }[submitError.type];
       showFormError(submitError.message || 'Please check your payment details.',
-        errorClass ? `payment_element_error:${errorClass}` : 'payment_element_error');
+        errorClass ? `payment_element_error:${errorClass}` : 'payment_element_error',
+        null, errorClass === 'integration' ? safeStripeDiagnostic(submitError) : null);
       submitButton.disabled = false;
       submitButton.textContent = `Pay ${formatCents(currentTotalCents)}`;
       return;
@@ -802,7 +821,7 @@
         const safeClass = ({ api_error: 'provider', api_connection_error: 'provider',
           invalid_request_error: 'integration' })[confirmError.type] || 'other';
         await reconcilePaymentBeforeWarning(confirmationUrl, orderResponse, `confirm_non_card_error_${safeClass}`,
-          valuesFingerprint, currentTotalCents);
+          valuesFingerprint, currentTotalCents, safeStripeDiagnostic(confirmError));
         return;
       }
       recoverablePayment = null;

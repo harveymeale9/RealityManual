@@ -33,6 +33,10 @@ const FUNNEL = [
 ];
 const BOT = /bot|crawler|spider|headless|phantom|selenium|playwright|puppeteer|curl|wget|python-requests|httpclient|facebookexternalhit|meta-externalagent|googleother|bingpreview|bytespider|claudebot|anthropic-ai|gptbot|chatgpt-user|perplexitybot/i;
 const BROWSER = /mozilla|chrome|chromium|safari|firefox|edg\//i;
+const STRIPE_ERROR_TYPES = new Set(['api_error', 'api_connection_error', 'invalid_request_error', 'idempotency_error']);
+const STRIPE_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+const STRIPE_PARAM = /^(?:amount|currency|client_secret|return_url|payment_method(?:_data|_options|_types)?|mandate_data|setup_future_usage|confirm)(?:\[[a-z_]{1,32}\]){0,4}$/;
+const STRIPE_REQUEST = /^req_[A-Za-z0-9]{8,64}$/;
 const clip = (value) => value == null ? null : String(value).slice(0, 500);
 const response = (value, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -62,13 +66,14 @@ export async function recordEvent(request, env) {
       return response({ error: 'invalid_quote_state' }, 400);
     }
     if (!verified(request, body, env)) return new Response(null, { status: 204 });
+    const linkedOrderId = body.event_name === 'checkout_form_error' &&
+      body.error_code.startsWith('payment_uncertain') && UUID.test(body.order_id || '') ? body.order_id : null;
     await env.DB.prepare(`INSERT INTO analytics_events (
       id,session_id,event_name,page,order_id,referrer,utm_source,utm_medium,
       utm_campaign,utm_term,utm_content,country,verified_human,verification_method,classification_reason
     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(
       crypto.randomUUID(), clip(body.session_id), body.event_name, clip(body.page),
-      body.event_name === 'checkout_form_error' && body.error_code.startsWith('payment_uncertain') &&
-        UUID.test(body.order_id || '') ? body.order_id : null,
+      linkedOrderId,
       clip(body.referrer), clip(body.utm_source), clip(body.utm_medium), clip(body.utm_campaign),
       clip(body.utm_term), clip(body.utm_content),
       ['checkout_form_error', 'checkout_quote_state'].includes(body.event_name)
@@ -77,6 +82,24 @@ export async function recordEvent(request, env) {
       1, clip(body.human_verification),
       ['checkout_form_error', 'checkout_quote_state'].includes(body.event_name) ? body.error_code : 'verified',
     ).run();
+    // Daily analytics events are rolled up and removed. Keep a durable,
+    // order-linked diagnostic for Stripe.js integration/provider errors,
+    // using only tightly constrained machine-readable fields. Raw Stripe
+    // messages, card details and shopper data are never stored here.
+    const stripeFailure = body.event_name === 'checkout_form_error' &&
+      (body.error_code.startsWith('payment_uncertain:confirm_non_card_error_') ||
+        body.error_code === 'payment_element_error:integration');
+    if (stripeFailure) {
+      const type = STRIPE_ERROR_TYPES.has(body.stripe_error_type) ? body.stripe_error_type : 'unknown';
+      const code = STRIPE_CODE.test(body.stripe_error_code || '') ? body.stripe_error_code : 'unknown';
+      const param = STRIPE_PARAM.test(body.stripe_error_param || '') ? body.stripe_error_param : 'unknown';
+      const requestId = STRIPE_REQUEST.test(body.stripe_request_id || '') ? body.stripe_request_id : 'unknown';
+      const stage = linkedOrderId ? 'confirm_payment' : 'element_submit';
+      await env.DB.prepare(`INSERT INTO error_logs(id,order_id,service,error_type,error_message)
+        VALUES(?,?,?,?,?)`).bind(crypto.randomUUID(), linkedOrderId, 'stripe_client',
+        `${stage}|type=${type}|code=${code}|param=${param}|req=${requestId}`,
+        'Machine-readable Stripe.js diagnostics only; raw provider message and payment details omitted.').run();
+    }
   } catch { /* Analytics may never interrupt checkout. */ }
   return new Response(null, { status: 204 });
 }

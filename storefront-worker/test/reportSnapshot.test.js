@@ -11,6 +11,10 @@ test('report snapshot denies other IPs and excludes customer identity/address', 
     quantity,book_price_cents,shipping_price_cents,total_price_cents,currency,order_status)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run('order-1', 'Secret Customer', 'secret@example.test', '5551234567',
     'US', 'Secret Street', 'New York', '10001', 1, 6500, 1810, 8310, 'usd', 'PAYMENT_PENDING');
+  sqlite.prepare(`INSERT INTO error_logs(id,order_id,service,error_type,error_message) VALUES(?,?,?,?,?)`)
+    .run('stripe-log-1', 'order-1', 'stripe_client',
+      'confirm_payment|type=invalid_request_error|code=client_secret_invalid|param=client_secret|req=unknown',
+      'Private buyer@example.test');
   const env = {
     REPORTS_ENABLED: 'true', REPORT_ALLOWED_IPS: '192.0.2.1', REPORT_ACCESS_TOKEN: 'test-token',
     DB: { prepare: (sql) => ({ all: async () => ({ results: sqlite.prepare(sql).all() }) }) },
@@ -28,6 +32,8 @@ test('report snapshot denies other IPs and excludes customer identity/address', 
   assert.equal(body.includes('Secret Street'), false);
   assert.equal(body.includes('10001'), false);
   assert.equal(JSON.parse(body).tables.orders[0].total_price_cents, 8310);
+  assert.match(JSON.parse(body).tables.error_logs[0].error_type, /code=client_secret_invalid/);
+  assert.equal(Object.hasOwn(JSON.parse(body).tables.error_logs[0], 'error_message'), false);
   assert.equal(Object.hasOwn(JSON.parse(body).tables.analytics_events[0] || {}, 'order_id'), false);
   sqlite.close();
 });

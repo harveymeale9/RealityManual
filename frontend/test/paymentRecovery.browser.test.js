@@ -44,7 +44,8 @@ test('timed-out confirmation retries the same intent only after Stripe says no p
           window.__confirmedSecrets.push(clientSecret);
           return window.__confirmCount === 1 ?
             (window.__firstErrorType ? Promise.resolve({ error: { type: window.__firstErrorType,
-              message: 'Mock non-card error' } }) : new Promise(() => {})) :
+              code: 'payment_intent_unexpected_state', param: 'payment_method_data[card]',
+              request_id: 'req_123456789012', message: 'Private buyer@example.invalid' } }) : new Promise(() => {})) :
             Promise.resolve({ error: { type: 'card_error', message: 'Mock card decline' } });
         },
         retrievePaymentIntent: async () => ({ paymentIntent: {
@@ -121,7 +122,13 @@ test('timed-out confirmation retries the same intent only after Stripe says no p
   const integration = await checkout('requires_payment_method', 'invalid_request_error');
   t.after(() => integration.page.close());
   await integration.page.getByRole('button', { name: 'Try secure payment again' }).waitFor();
-  assert(integration.recorded.some((event) => event.event_name === 'checkout_form_error' &&
-    event.error_code === 'payment_uncertain:confirm_non_card_error_integration'));
+  const diagnostic = integration.recorded.find((event) => event.event_name === 'checkout_form_error' &&
+    event.error_code === 'payment_uncertain:confirm_non_card_error_integration');
+  assert(diagnostic);
+  assert.equal(diagnostic.stripe_error_type, 'invalid_request_error');
+  assert.equal(diagnostic.stripe_error_code, 'payment_intent_unexpected_state');
+  assert.equal(diagnostic.stripe_error_param, 'payment_method_data[card]');
+  assert.equal(diagnostic.stripe_request_id, 'req_123456789012');
+  assert.equal(JSON.stringify(diagnostic).includes('buyer@example.invalid'), false);
   assert.equal(integration.created(), 1);
 });
