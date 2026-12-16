@@ -8,17 +8,10 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   56b3f07..ccf35f9  main       -> origin/main
 + git merge --ff-only origin/main
-Updating 56b3f07..ccf35f9
-Fast-forward
- CLAUDE.md                                          | 14 +++++
- ops-service/public/manual-facebook.html            | 29 +++++++++--
- .../test/manualFacebookCompletion.browser.test.js  | 60 ++++++++++++++++++++++
- 3 files changed, 98 insertions(+), 5 deletions(-)
- create mode 100644 ops-service/test/manualFacebookCompletion.browser.test.js
+Already up to date.
 ++ git rev-parse HEAD
-+ NEW_HEAD=ccf35f94fe3e16e2f0d8801f055fd8647c15acf4
++ NEW_HEAD=4dad6c0f4aa6383163a120c35ed7ef6150777822
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -27,16 +20,16 @@ Already up to date.
 + chown -R 1000:1000 /srv/realitymanual-repo
 + LAST_BUILD_FILE=/root/ops-service-data/last-image-commit.txt
 ++ cat /root/ops-service-data/last-image-commit.txt
-+ LAST_BUILD_COMMIT=56b3f07d7144eeea349b5a2522f9b3517f65f4d7
++ LAST_BUILD_COMMIT=4dad6c0f4aa6383163a120c35ed7ef6150777822
 + NEEDS_REBUILD=1
-+ '[' -n 56b3f07d7144eeea349b5a2522f9b3517f65f4d7 ']'
-+ git cat-file -e '56b3f07d7144eeea349b5a2522f9b3517f65f4d7^{commit}'
-++ git diff --name-only 56b3f07d7144eeea349b5a2522f9b3517f65f4d7 ccf35f94fe3e16e2f0d8801f055fd8647c15acf4 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
++ '[' -n 4dad6c0f4aa6383163a120c35ed7ef6150777822 ']'
++ git cat-file -e '4dad6c0f4aa6383163a120c35ed7ef6150777822^{commit}'
+++ git diff --name-only 4dad6c0f4aa6383163a120c35ed7ef6150777822 4dad6c0f4aa6383163a120c35ed7ef6150777822 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
 + '[' -z '' ']'
 + NEEDS_REBUILD=0
 + '[' 0 = 1 ']'
 + '[' 0 = 0 ']'
-+ echo 'no backend changes between 56b3f07d7144eeea349b5a2522f9b3517f65f4d7 and ccf35f94fe3e16e2f0d8801f055fd8647c15acf4 — already live via git pull, skipping rebuild/restart'
-no backend changes between 56b3f07d7144eeea349b5a2522f9b3517f65f4d7 and ccf35f94fe3e16e2f0d8801f055fd8647c15acf4 — already live via git pull, skipping rebuild/restart
++ echo 'no backend changes between 4dad6c0f4aa6383163a120c35ed7ef6150777822 and 4dad6c0f4aa6383163a120c35ed7ef6150777822 — already live via git pull, skipping rebuild/restart'
+no backend changes between 4dad6c0f4aa6383163a120c35ed7ef6150777822 and 4dad6c0f4aa6383163a120c35ed7ef6150777822 — already live via git pull, skipping rebuild/restart
 + exit 0
 ssh exit code: 0
