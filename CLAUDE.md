@@ -25669,7 +25669,7 @@ Harvey confirmed he never uses the standalone Content Ideation authoring and
 generation workspace and requested its complete removal. The tab, script,
 dedicated styling, API/router, background proposal jobs, curation-signal hook,
 and feature-only tests and source modules were removed. The eight dedicated
-`ideation_*` SQLite tables are removed after the new service is deployed,
+`ideation_*` SQLite tables were removed after the new service was deployed,
 followed by VACUUM. This does not delete accepted ideas already transferred
 to ordinary `pieces` records, the Content Pipeline's Rough Ideas/Big Ideas
 stages, the manuscript reader/search, or outline-learning history. The latter
@@ -25679,4 +25679,10 @@ historical filenames begin with `ideation`.
 Disk impact is modest: the eight dedicated tables occupied under 1 MiB of a
 roughly 197 MiB ops database before removal. Large media and historical DB
 backups account for far more of the host's disk use. A stale
-`#content-ideation` bookmark now falls back to the normal first tab.
+`#content-ideation` bookmark now falls back to the normal first tab. The
+retirement deployed as commit `4dad6c0`, all 480 pre-retirement tests and the
+new focused regression passed, and a signed-in live Chromium check showed
+the pipeline/Rough Ideas view with no Ideation tab or JavaScript errors. The
+obsolete API and script return 404. After the database quick-check and
+VACUUM, no `ideation_*` tables remain and the DB file is about 4.7 MB
+smaller. Historical full-database backups were not deleted.
