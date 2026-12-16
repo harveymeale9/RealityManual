@@ -2,6 +2,18 @@
   const API_BASE_URL = window.RM_CONFIG.API_BASE_URL;
   const BOOK_PRICE_CENTS = 6500;
 
+  function timeoutSignal(ms) {
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      return AbortSignal.timeout(ms);
+    }
+    // Older browsers support AbortController but not AbortSignal.timeout.
+    // Without this fallback, checkout setup fails synchronously before a
+    // single request is made and Pay remains disabled.
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  }
+
   const form = document.getElementById('checkout-form');
   const submitButton = document.getElementById('submit-button');
   const madeToOrderNote = document.getElementById('made-to-order-note');
@@ -144,7 +156,7 @@
     let setupStage = 'availability_request';
     try {
       const availability = await fetch(`${API_BASE_URL}/api/checkout/availability`, {
-        cache: 'no-store', signal: AbortSignal.timeout(10000),
+        cache: 'no-store', signal: timeoutSignal(10000),
       });
       setupStage = 'availability_response';
       if (!availability.ok) throw new Error('checkout_availability_unavailable');
@@ -156,7 +168,7 @@
       }
       setupStage = 'config_request';
       const response = await fetch(`${API_BASE_URL}/api/config/stripe`, {
-        signal: AbortSignal.timeout(10000),
+        signal: timeoutSignal(10000),
       });
       setupStage = 'config_response';
       if (!response.ok) throw new Error('stripe_config_unavailable');
@@ -395,7 +407,7 @@
       const res = await fetch(`${API_BASE_URL}/api/shipping/calculate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(20000),
+        signal: timeoutSignal(20000),
         body: JSON.stringify({ country_code: countryCode, postal_code: postalCode, quantity,
           shipping_option: selectedShippingOption,
           email, voucher_code: voucherCode }),
@@ -534,7 +546,7 @@
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const response = await fetch(`${API_BASE_URL}/api/orders/${encodeURIComponent(orderId)}/status`, {
-          cache: 'no-store', signal: AbortSignal.timeout(8000),
+          cache: 'no-store', signal: timeoutSignal(8000),
         });
         if (response.ok) {
           const order = await response.json();
@@ -719,7 +731,7 @@
       const res = await fetch(`${API_BASE_URL}/api/checkout/create-payment-intent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(20000),
+        signal: timeoutSignal(20000),
         body: JSON.stringify({ ...values, voucher_code: lastQuote.voucherInvalid ? '' : values.voucher_code,
           quoted_total_price_cents: lastQuote.totalPriceCents,
           attribution: RMAnalytics.getCheckoutAttribution() }),

@@ -24,9 +24,14 @@ test('a missing Stripe script recovers automatically or through an in-page retry
     executablePath: '/root/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--no-sandbox'] });
   t.after(() => browser.close());
 
-  async function openCheckout(scriptFailures, quoteFailures = 0) {
+  async function openCheckout(scriptFailures, quoteFailures = 0, withoutNativeTimeout = false) {
     const page = await browser.newPage();
     t.after(() => page.close());
+    if (withoutNativeTimeout) {
+      await page.addInitScript(() => {
+        Object.defineProperty(AbortSignal, 'timeout', { value: undefined, configurable: true });
+      });
+    }
     let scriptRequests = 0;
     let quoteRequests = 0;
     await page.route('https://js.stripe.com/v3/', (route) => {
@@ -80,4 +85,11 @@ test('a missing Stripe script recovers automatically or through an in-page retry
   await quote.page.getByText('$82.00', { exact: true }).first().waitFor();
   assert(quote.quoteRequests() > beforeRetry);
   assert.equal(await quote.page.locator('#form-error-banner').isVisible(), false);
+
+  const olderBrowser = await openCheckout(0, 0, true);
+  await olderBrowser.page.waitForFunction(() => !document.getElementById('submit-button').disabled);
+  assert.equal(await olderBrowser.page.locator('#form-error-banner').isVisible(), false);
+  await olderBrowser.page.selectOption('#country_code', 'US');
+  await olderBrowser.page.fill('#postal_code', '10001');
+  await olderBrowser.page.getByText('$82.00', { exact: true }).first().waitFor();
 });
