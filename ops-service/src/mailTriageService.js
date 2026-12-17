@@ -417,7 +417,8 @@ function setup(db, options) {
             continue;
           }
           const ownerHandled = db.prepare('SELECT 1 FROM mail_owner_handled_senders WHERE email=?')
-            .get(clean(row.from_email, 500).toLowerCase());
+            .get(clean(row.from_email, 500).toLowerCase()) ||
+            db.prepare('SELECT 1 FROM mail_owner_handled_threads WHERE thread_id=?').get(row.thread_id);
           if (ownerHandled) {
             const outcome = complete(row, { summary: 'A new message arrived from the customer whose conversation Harvey is handling.' }, false, true);
             processed++;
@@ -425,6 +426,13 @@ function setup(db, options) {
             continue;
           }
           const result = await classify({ prompt: promptFor(row, supportAgentEnabled), schema: TRIAGE_SCHEMA, message: row });
+          // Harvey may have replied while classification was in flight.
+          if (db.prepare('SELECT 1 FROM mail_owner_handled_threads WHERE thread_id=?').get(row.thread_id)) {
+            const outcome = complete(row, { summary: 'A new reply arrived in a conversation Harvey is handling.' }, false, true);
+            processed++;
+            if (outcome.important) alerted++;
+            continue;
+          }
           const routine = routineAcknowledgement(row) || routineSecurityNotification(row);
           const sender = clean(row.from_email, 500).toLowerCase();
           const automated = /^(?:no-?reply|do-?not-?reply|donotreply|mailer-daemon|postmaster)@/.test(sender) ||

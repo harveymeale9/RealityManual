@@ -83,6 +83,10 @@ function setup(db, options) {
       last_error TEXT,
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS mail_owner_handled_threads (
+      thread_id TEXT PRIMARY KEY, handled_at TEXT NOT NULL,
+      FOREIGN KEY(thread_id) REFERENCES mailbox_threads(id)
+    );
   `);
   try { db.exec('ALTER TABLE mailbox_messages ADD COLUMN internet_message_id TEXT'); } catch (e) { /* already exists */ }
   try { db.exec("ALTER TABLE mailbox_messages ADD COLUMN references_json TEXT NOT NULL DEFAULT '[]'"); } catch (e) { /* already exists */ }
@@ -280,7 +284,14 @@ function setup(db, options) {
 
   const router = express.Router();
 
-  async function deliverDraft(draft) {
+  function ownerHandlesThread(threadId) {
+    return !!(threadId && db.prepare('SELECT 1 FROM mail_owner_handled_threads WHERE thread_id=?').get(threadId));
+  }
+
+  async function deliverDraft(draft, ownerComposed = false) {
+    // A personal owner reply takes this conversation out of autonomous
+    // support, including work that was queued before the owner replied.
+    if (!ownerComposed && ownerHandlesThread(draft.threadId)) throw new Error('owner_handled_thread');
     const attachments = db.prepare('SELECT * FROM mailbox_attachments WHERE message_id=?').all(draft.id).map(function (row) {
       return { filename: row.file_name, contentType: row.mime_type, path: path.join(attachmentDir, row.storage_name), cid: row.content_id || undefined };
     });
@@ -290,6 +301,9 @@ function setup(db, options) {
     const stamp = now();
     db.prepare("UPDATE mailbox_messages SET status='sent',sent_at=?,internet_message_id=?,references_json=? WHERE id=?")
       .run(stamp, clean(result && result.id, 500) || null, JSON.stringify(references), draft.id);
+    if (ownerComposed) db.prepare(`INSERT INTO mail_owner_handled_threads(thread_id,handled_at)
+      VALUES(?,?) ON CONFLICT(thread_id) DO UPDATE SET handled_at=excluded.handled_at`)
+      .run(draft.threadId, stamp);
     db.prepare("UPDATE mailbox_threads SET folder='sent',updated_at=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM mailbox_messages WHERE thread_id=? AND direction='inbound')")
       .run(stamp, draft.threadId, draft.threadId);
     refreshThread(draft.threadId);
@@ -299,6 +313,7 @@ function setup(db, options) {
   async function sendAutomated(input) {
     if (!configured()) throw new Error('mailbox_not_connected');
     input = input || {};
+    if (ownerHandlesThread(input.threadId)) throw new Error('owner_handled_thread');
     const draft = saveDraft({
       threadId: input.threadId,
       to: JSON.stringify(Array.isArray(input.to) ? input.to : []),
@@ -382,9 +397,14 @@ function setup(db, options) {
 
   router.post('/send', upload.array('attachments', 12), async function (req, res, next) {
     try {
+      const ownerComposed = bool(req.body && req.body.ownerComposed);
+      if (!ownerComposed && ownerHandlesThread(req.body && req.body.threadId)) {
+        (req.files || []).forEach(function (file) { try { fs.unlinkSync(file.path); } catch (error) {} });
+        return res.status(409).json({ error: 'owner_handled_thread' });
+      }
       const draft = saveDraft(req.body, req.files);
       if (!configured()) return res.status(503).json({ error: 'mailbox_not_connected', draft: draft });
-      res.json({ message: await deliverDraft(draft) });
+      res.json({ message: await deliverDraft(draft, ownerComposed) });
     } catch (error) { next(error); }
   });
 

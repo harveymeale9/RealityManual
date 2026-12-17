@@ -247,7 +247,9 @@
   function submitComposer(send) {
     var status = root.querySelector('#mailComposeStatus');
     status.textContent = send ? 'Sending…' : 'Saving…';
-    api(send ? '/send' : '/drafts', { method: 'POST', body: formData() }).then(function (data) {
+    var form = formData();
+    if (send) form.append('ownerComposed', 'true');
+    api(send ? '/send' : '/drafts', { method: 'POST', body: form }).then(function (data) {
       var draft = data.draft || data.message;
       state.draftId = draft && draft.id;
       state.files = []; renderFiles();

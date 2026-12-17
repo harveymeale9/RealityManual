@@ -106,12 +106,26 @@ test('configured transport sends a stored message and exposes it in Sent', async
   form.append('textBody', 'Hello');
   form.append('htmlBody', '<p>Hello</p>');
   form.append('attachmentMeta', '[]');
+  form.append('ownerComposed', 'true');
   const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/mailbox/send', { method: 'POST', body: form });
   const body = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.message.status, 'sent');
   assert.equal(sent.length, 1);
   assert.equal(sent[0].message.from.name, 'Reality Manual Support');
+  assert.equal(db.prepare('SELECT 1 FROM mail_owner_handled_threads WHERE thread_id=?').get(body.message.threadId)['1'], 1);
+  await assert.rejects(service.sendAutomated({ threadId: body.message.threadId,
+    inReplyTo: body.message.id, to: ['customer@example.com'], subject: 'Re: Your Reality Manual',
+    textBody: 'Automated follow-up' }), /owner_handled_thread/);
+  const blockedForm = new FormData();
+  blockedForm.append('threadId', body.message.threadId);
+  blockedForm.append('to', JSON.stringify(['customer@example.com']));
+  blockedForm.append('subject', 'Re: Your Reality Manual');
+  blockedForm.append('textBody', 'Automated follow-up');
+  const blocked = await fetch('http://127.0.0.1:' + server.address().port + '/api/mailbox/send',
+    { method: 'POST', body: blockedForm });
+  assert.equal(blocked.status, 409);
+  assert.equal(sent.length, 1);
   const automated = await service.sendAutomated({
     to: ['harvey@example.com'], cc: [], subject: 'Weekly report',
     textBody: 'Report text', htmlBody: '<p>Report text</p>'

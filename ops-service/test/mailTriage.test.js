@@ -15,7 +15,7 @@ test('page-three apology replies reach the private support queue', function () {
   assert.equal(mailTriageService.customerEmailReply({ subject: 'Unrelated newsletter' }), false);
 });
 
-test('owner-handled customer sends an alert without queueing an automatic support reply', async function (t) {
+test('owner-handled sender or thread alerts without queueing an automatic support reply', async function (t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-owner-handled-mail-'));
   const db = new Database(':memory:');
   db.exec(`CREATE TABLE voice_messages (
@@ -35,13 +35,19 @@ test('owner-handled customer sends an alert without queueing an automatic suppor
   const reply = mailbox.ingest({ providerId: 'owner-handled-1', fromEmail: 'Reader@Example.com',
     subject: 'Re: Order question', textBody: 'One more question about tracking.',
     receivedAt: '2026-12-04T17:00:00Z' });
+  const personalReply = mailbox.ingest({ providerId: 'owner-handled-thread-1', fromEmail: 'other@example.com',
+    subject: 'Re: Personal note', textBody: 'Thanks for your thoughtful answer.',
+    receivedAt: '2026-12-04T17:01:00Z' });
+  db.prepare('INSERT INTO mail_owner_handled_threads(thread_id,handled_at) VALUES(?,?)')
+    .run(personalReply.threadId, new Date().toISOString());
   const result = await triage.processPending(5);
-  assert.equal(result.alerted, 1);
+  assert.equal(result.alerted, 2);
   const alert = db.prepare("SELECT * FROM voice_messages WHERE notification_kind='mail_alert' AND source_ref=?").get(reply.id);
   assert.equal(alert.notification_unread, 1);
   assert.match(alert.reply_text, /support agent will not respond/);
   assert.equal(db.prepare("SELECT count(*) AS n FROM mailbox_messages WHERE direction='outbound'").get().n, 0);
   assert.equal(db.prepare('SELECT category FROM mail_triage WHERE message_id=?').get(reply.id).category, 'Owner-handled customer reply');
+  assert.equal(db.prepare('SELECT category FROM mail_triage WHERE message_id=?').get(personalReply.id).category, 'Owner-handled customer reply');
   triage.close();
 });
 
