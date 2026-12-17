@@ -8,29 +8,17 @@
 + git fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
-   4dad6c0..79ee31f  main       -> origin/main
+   79ee31f..e43e7e6  main       -> origin/main
 + git merge --ff-only origin/main
-Updating 4dad6c0..79ee31f
+Updating 79ee31f..e43e7e6
 Fast-forward
- CLAUDE.md                                          | 10 +++-
- frontend/checkout.html                             |  2 +-
- frontend/js/checkout.js                            | 57 +++++++++++++++++-----
- .../test/checkoutSetupRecovery.browser.test.js     | 14 +++++-
- frontend/test/paymentRecovery.browser.test.js      | 13 +++--
- ops-service/.ci/last-run.log                       | 23 +++------
- ops-service/public/index.html                      |  2 +-
- ops-service/public/mailbox.js                      |  4 +-
- ops-service/server.js                              |  1 +
- ops-service/src/mailTriageService.js               | 10 +++-
- ops-service/src/mailboxService.js                  | 24 ++++++++-
- ops-service/test/mailTriage.test.js                | 10 +++-
- ops-service/test/mailbox.test.js                   | 14 ++++++
- storefront-worker/src/analytics.js                 | 27 +++++++++-
- storefront-worker/test/analytics.test.js           | 17 +++++++
- storefront-worker/test/reportSnapshot.test.js      |  6 +++
- 16 files changed, 190 insertions(+), 44 deletions(-)
+ ops-service/.ci/last-run.log      | 167 ++++++++++++++++++++++++++++++++++++--
+ ops-service/server.js             |   2 +-
+ ops-service/src/mailboxService.js |  62 ++++++++++++--
+ ops-service/test/mailbox.test.js  |  30 ++++++-
+ 4 files changed, 243 insertions(+), 18 deletions(-)
 ++ git rev-parse HEAD
-+ NEW_HEAD=79ee31fdf32de7d568dd1f08962ece4ccbefe367
++ NEW_HEAD=e43e7e6f0adab6d8bf730f8e13c3ef9dc96ee52b
 + git -C /srv/realitymanual-repo fetch origin main
 From https://github.com/harveymeale9/RealityManual
  * branch            main       -> FETCH_HEAD
@@ -39,13 +27,12 @@ Already up to date.
 + chown -R 1000:1000 /srv/realitymanual-repo
 + LAST_BUILD_FILE=/root/ops-service-data/last-image-commit.txt
 ++ cat /root/ops-service-data/last-image-commit.txt
-+ LAST_BUILD_COMMIT=4dad6c0f4aa6383163a120c35ed7ef6150777822
++ LAST_BUILD_COMMIT=79ee31fdf32de7d568dd1f08962ece4ccbefe367
 + NEEDS_REBUILD=1
-+ '[' -n 4dad6c0f4aa6383163a120c35ed7ef6150777822 ']'
-+ git cat-file -e '4dad6c0f4aa6383163a120c35ed7ef6150777822^{commit}'
-++ git diff --name-only 4dad6c0f4aa6383163a120c35ed7ef6150777822 79ee31fdf32de7d568dd1f08962ece4ccbefe367 -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
++ '[' -n 79ee31fdf32de7d568dd1f08962ece4ccbefe367 ']'
++ git cat-file -e '79ee31fdf32de7d568dd1f08962ece4ccbefe367^{commit}'
+++ git diff --name-only 79ee31fdf32de7d568dd1f08962ece4ccbefe367 e43e7e6f0adab6d8bf730f8e13c3ef9dc96ee52b -- ops-service/server.js ops-service/src ops-service/package.json ops-service/package-lock.json ops-service/Dockerfile ops-service/deploy.sh
 + '[' -z 'ops-service/server.js
-ops-service/src/mailTriageService.js
 ops-service/src/mailboxService.js' ']'
 + '[' 0 = 1 ']'
 + '[' 1 = 0 ']'
@@ -109,19 +96,23 @@ ops-service/src/mailboxService.js' ']'
 #1 DONE 0.1s
 
 #2 [internal] load metadata for docker.io/library/node:22-slim
-#2 DONE 0.4s
+#2 DONE 0.5s
 
 #3 [internal] load .dockerignore
 #3 transferring context: 136B done
-#3 DONE 0.0s
+#3 DONE 0.1s
 
-#4 [ 1/10] FROM docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
-#4 resolve docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 0.0s done
+#4 [internal] load build context
 #4 DONE 0.0s
 
-#5 [internal] load build context
-#5 transferring context: 473.15kB 0.0s done
-#5 DONE 0.1s
+#5 [ 1/10] FROM docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+#5 resolve docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+#5 resolve docker.io/library/node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 0.2s done
+#5 DONE 0.2s
+
+#4 [internal] load build context
+#4 transferring context: 400.97kB 0.1s done
+#4 DONE 0.2s
 
 #6 [ 2/10] RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip make g++ git ca-certificates openssh-client ffmpeg     && update-ca-certificates     && python3 -m pip install --break-system-packages --no-cache-dir yt-dlp==2026.8.19     && rm -rf /var/lib/apt/lists/*
 #6 CACHED
@@ -139,48 +130,46 @@ ops-service/src/mailboxService.js' ']'
 #10 DONE 0.1s
 
 #11 [ 7/10] COPY src ./src
-#11 DONE 0.2s
+#11 DONE 0.1s
 
 #12 [ 8/10] COPY public ./public
-#12 DONE 1.0s
+#12 DONE 0.2s
 
 #13 [ 9/10] RUN mkdir -p /data /repo /home/node/.ssh && chown -R node:node /app /data /repo /home/node/.ssh && chmod 700 /home/node/.ssh
-#13 DONE 32.3s
+#13 DONE 24.5s
 
 #14 [10/10] RUN printf 'Host host.docker.internal\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n' > /home/node/.ssh/config     && chown node:node /home/node/.ssh/config && chmod 600 /home/node/.ssh/config
-#14 DONE 0.4s
+#14 DONE 0.3s
 
 #15 exporting to image
 #15 exporting layers
-#15 exporting layers 8.4s done
-#15 exporting manifest sha256:81d0ed0832d55c54a758b65db373deb7047c8c7f1d21a74cae523a71e20820ff 0.0s done
-#15 exporting config sha256:d51093fc6554f2c95276a0483fcea6cd3af1fb47184895374af6c17cc270b6a5 0.0s done
-#15 exporting attestation manifest sha256:e0fafb635efc24d64ad0d0c20429b50e0be75948cd5cd81815cd7ce6de0b7791
-#15 exporting attestation manifest sha256:e0fafb635efc24d64ad0d0c20429b50e0be75948cd5cd81815cd7ce6de0b7791 0.1s done
-#15 exporting manifest list sha256:44d0631f1044a6b279a397bd64bc16fe7998e14a8ef018c38ce4339babf0b9a1 0.0s done
-#15 naming to docker.io/library/rm-ops-service:latest
+#15 exporting layers 6.2s done
+#15 exporting manifest sha256:9f386afd6f0cb0ca887b8356aa145a88a7b0fe8234d20cb17ed1ed397ed191bb 0.0s done
+#15 exporting config sha256:b58c08df33a124bbc756fc7e7a2c6af296a466ed1b7872edb22bc102f13e1238 0.0s done
+#15 exporting attestation manifest sha256:508c08116f67bbe7f016d0eb78bce1a1d7b5c73b2c4b97ecd54e31ad093ee248 0.0s done
+#15 exporting manifest list sha256:3d52d964b2351a40e6880558c3a81cb0af9d6b4e06ae8ea774d08f523683834c done
 #15 naming to docker.io/library/rm-ops-service:latest done
 #15 unpacking to docker.io/library/rm-ops-service:latest
-#15 unpacking to docker.io/library/rm-ops-service:latest 4.2s done
-#15 DONE 13.0s
+#15 unpacking to docker.io/library/rm-ops-service:latest 3.0s done
+#15 DONE 9.3s
 + docker stop rm-ops-service
 rm-ops-service
 + docker rm rm-ops-service
 rm-ops-service
 + docker run -d --name rm-ops-service --restart unless-stopped -p 127.0.0.1:4001:4001 --add-host=host.docker.internal:host-gateway -v /root/ops-service-data:/data -v /root/realitymanual-backend-data:/store-data:ro -v /srv/realitymanual-repo:/repo -v /root/pm-ssh-key/pm_host_access:/home/node/.ssh/id_ed25519:ro --env-file /root/realitymanual-repo/ops-service/.env rm-ops-service
-b44995e3f2a674fbc6d4ee7e442574ae7e4ca748186553186628316d6ed6fdfe
-+ echo 79ee31fdf32de7d568dd1f08962ece4ccbefe367
+90af76e193e035e98258cff3f44b7d3089724f8f8d2bd44609f91449b6106bef
++ echo e43e7e6f0adab6d8bf730f8e13c3ef9dc96ee52b
 ++ git -C /root/realitymanual-repo rev-parse --short HEAD
-+ echo 'rm-ops-service redeployed at 79ee31f'
-rm-ops-service redeployed at 79ee31f
++ echo 'rm-ops-service redeployed at e43e7e6'
+rm-ops-service redeployed at e43e7e6
 + docker image prune -f
 Deleted Images:
-untagged: sha256:041a9d3e592ef5908b1902891a394fea68c02d6f53ec587e7bc2cd9c76f6a6be
-deleted: sha256:041a9d3e592ef5908b1902891a394fea68c02d6f53ec587e7bc2cd9c76f6a6be
-deleted: sha256:fb9127f53c1e0b234e1271009990e1a8605f38bac5603d56dca21ca91e2557ce
-deleted: sha256:f686d769544182b0988c8bad42cf34d83ccd68b55fbcff0c100da97124619b6f
+untagged: sha256:22d23c7efd226a656c881c99ad6cd26c966065de8dfc9c781a968c0436c38ec3
+deleted: sha256:22d23c7efd226a656c881c99ad6cd26c966065de8dfc9c781a968c0436c38ec3
+deleted: sha256:102d9367664e10d11e5e5780898393a813dde9edcd02c046e2ce30c77297e6b5
+deleted: sha256:d464ccb727b8372d5cf02b0f256357274a922f9e45ac89b1286efecd96636b77
 
-Total reclaimed space: 15.67kB
+Total reclaimed space: 15.66kB
 + docker builder prune -f --max-used-space 8GB
 Total:	0B
 ssh exit code: 0
