@@ -94,6 +94,16 @@ test('first-edition cap reserves copies before creating a Stripe payment', async
   assert.equal(paymentCalls, 0);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 1);
 
+  sqlite.prepare(`INSERT INTO orders(id,stripe_payment_intent_id,customer_name,email,phone,country,street1,city,postal_code,
+    quantity,book_price_cents,shipping_price_cents,total_price_cents,order_status)
+    VALUES('recoverable','pi_recoverable','Earlier customer','recoverable@example.test','555','US','1 Road','City','10001',
+    1,6500,1000,7500,'FAILED')`).run();
+  const recoverableFailure = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', body), env,
+    '/api/checkout/create-payment-intent', services);
+  assert.equal(recoverableFailure.status, 409);
+  assert.equal(paymentCalls, 0);
+  sqlite.prepare("UPDATE orders SET stripe_payment_intent_id=NULL WHERE id='recoverable'").run();
+
   const lastCopy = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', body), env,
     '/api/checkout/create-payment-intent', services);
   assert.equal(lastCopy.status, 200);
