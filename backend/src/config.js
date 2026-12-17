@@ -53,7 +53,7 @@ module.exports = {
   // for now this is the single source of truth for price/currency.
   site: {
     productName: 'The Reality Manual',
-    productDescription: 'Hardcover — Deluxe First Edition',
+    productDescription: 'Hardcover — Limited First Edition',
     bookPriceCents: 6500,
     currency: 'usd',
   },

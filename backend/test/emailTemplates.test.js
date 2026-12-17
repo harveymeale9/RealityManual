@@ -42,7 +42,8 @@ test('confirmation email is branded, responsive, plain-text backed, and escapes 
   assert.match(email.text, /within 60 hours/);
   assert.doesNotMatch(email.html, /<script>alert/);
   assert.match(email.html, /Ava &lt;script&gt;/);
-  assert.match(email.text, /Hardcover, Deluxe First Edition/);
+  assert.match(email.text, /Hardcover, Limited First Edition/);
+  assert.match(email.text, /No more than 500 copies of this first edition will be sold/);
   assert.match(email.text, /\$139\.98 USD/);
 });
 

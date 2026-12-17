@@ -2,6 +2,15 @@
 // delayed/duplicate Stripe event can never reopen a paid, printed or refunded
 // order, even if two Worker invocations race.
 const PAID_STATES = new Set(['PAYMENT_RECEIVED', 'FULFILLMENT_RETRY', 'BOOKVAULT_ACCEPTED', 'SHIPPED']);
+export const FIRST_EDITION_LIMIT = 500;
+
+// Count every non-failed order as a reserved copy, including old pending
+// payments and refunded copies that may already have been printed. This is
+// deliberately conservative: the first edition must never exceed its cap.
+export async function firstEditionCopiesRemaining(db) {
+  const row = await db.prepare("SELECT COALESCE(SUM(quantity),0) AS copies FROM orders WHERE order_status != 'FAILED'").first();
+  return Math.max(0, FIRST_EDITION_LIMIT - Number(row?.copies || 0));
+}
 
 export async function createOrder(db, body, totals, attributionJson) {
   const id = crypto.randomUUID();
@@ -17,7 +26,8 @@ export async function createOrder(db, body, totals, attributionJson) {
       shipping_min_delivery_days, shipping_max_delivery_days, total_price_cents, currency,
       voucher_code_hash, voucher_discount_cents,
       review_request_opt_in, review_request_opt_in_at, review_request_opt_out_at, attribution_json, order_status
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'PAYMENT_PENDING')
+    ) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'PAYMENT_PENDING'
+    WHERE (SELECT COALESCE(SUM(quantity),0) FROM orders WHERE order_status != 'FAILED') + ? <= ${FIRST_EDITION_LIMIT}
   `).bind(
     id, body.customer_name.trim(), body.email.trim(), body.phone.trim(), body.country_code.trim().toUpperCase(),
     body.street1.trim(), body.street2?.trim() || null, body.city.trim(), body.state?.trim() || null,
@@ -28,7 +38,7 @@ export async function createOrder(db, body, totals, attributionJson) {
     reviewEligible ? 1 : 0,
     reviewEligible ? new Date().toISOString() : null,
     body.review_request_opt_out === true ? new Date().toISOString() : null,
-    attributionJson,
+    attributionJson, totals.quantity,
   ).run();
   return getOrderById(db, id);
 }

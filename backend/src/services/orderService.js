@@ -10,13 +10,17 @@ const insertOrderStmt = db.prepare(`
     book_price_cents, shipping_price_cents, shipping_service_name, shipping_service_id, shipping_min_delivery_days,
     shipping_max_delivery_days, total_price_cents, currency, review_request_opt_in,
     review_request_opt_in_at, review_request_opt_out_at, attribution_json, order_status
-  ) VALUES (
+  ) SELECT
     @id, @customer_name, @email, @phone, @country, @street1, @street2, @city, @state, @postal_code, @quantity,
     @book_price_cents, @shipping_price_cents, @shipping_service_name, @shipping_service_id, @shipping_min_delivery_days,
     @shipping_max_delivery_days, @total_price_cents, @currency, @review_request_opt_in,
     @review_request_opt_in_at, @review_request_opt_out_at, @attribution_json, 'PAYMENT_PENDING'
-  )
+  WHERE (SELECT COALESCE(SUM(quantity),0) FROM orders WHERE order_status != 'FAILED') + @quantity <= 500
 `);
+
+const firstEditionRemainingStmt = db.prepare(
+  "SELECT MAX(0, 500 - COALESCE(SUM(quantity),0)) AS remaining FROM orders WHERE order_status != 'FAILED'"
+);
 
 const setPaymentIntentStmt = db.prepare(`
   UPDATE orders SET stripe_payment_intent_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?
@@ -155,7 +159,7 @@ const purchaseSummaryStmt = db.prepare(`
 
 function createOrder(input) {
   const id = uuidv4();
-  insertOrderStmt.run({
+  const result = insertOrderStmt.run({
     id,
     customer_name: input.customer_name.trim(),
     email: input.email.trim(),
@@ -180,7 +184,11 @@ function createOrder(input) {
     review_request_opt_out_at: input.review_request_opt_out === true ? new Date().toISOString() : null,
     attribution_json: normalizeOrderAttribution(input.attribution),
   });
-  return getByIdStmt.get(id);
+  return result.changes === 1 ? getByIdStmt.get(id) : null;
+}
+
+function firstEditionCopiesRemaining() {
+  return firstEditionRemainingStmt.get().remaining;
 }
 
 function attachPaymentIntent(orderId, paymentIntentId) {
@@ -321,6 +329,7 @@ function toPublicStatus(order) {
 
 module.exports = {
   createOrder,
+  firstEditionCopiesRemaining,
   attachPaymentIntent,
   getById,
   getByPaymentIntentId,

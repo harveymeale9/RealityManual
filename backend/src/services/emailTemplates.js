@@ -129,14 +129,15 @@ function orderConfirmedEmail(order, { preview = false } = {}) {
   const subject = 'We’ve Received Your Reality Manual Order';
   const details = detailsTable([
     ['Order', escapeHtml(orderNumber)],
-    ['Edition', 'Hardcover, Deluxe First Edition'],
+    ['Edition', 'Hardcover, Limited First Edition'],
     ['Quantity', escapeHtml(order.quantity || 1)],
     ['Total', escapeHtml(`${formatMoney(order.total_price_cents, order.currency)} ${String(order.currency || 'usd').toUpperCase()}`)],
     ['Delivering to', address.map(escapeHtml).join('<br>')],
   ]);
   const body = `
     <p style="margin:0 0 18px;">Thank you, ${escapeHtml(firstName(order.customer_name))}. We have received your payment and accepted your order for <em>The Reality Manual</em>.</p>
-    <p style="margin:0;"><em>The Reality Manual</em> is not a mass-produced paperback. Each hardcover copy is individually printed and bound to order by a specialist book manufacturer in England.</p>`;
+    <p style="margin:0 0 18px;"><em>The Reality Manual</em> is not a mass-produced paperback. Each hardcover copy is individually printed and bound to order by a specialist book manufacturer in England.</p>
+    <p style="margin:0;">No more than 500 copies of this first edition will be sold. Once sold out, this edition will not return. The author is rewriting the book for a second edition.</p>`;
   const callout = `We are arranging production with our book manufacturer in England. If that takes longer than expected, you do not need to pay again or take any action. We aim to resolve any printer issue within 60 hours and will issue a full refund if we cannot fulfill your order. Once in production, please allow up to <strong style="color:${BRAND.gold};">15 working days</strong> before dispatch. We’ll email you when your copy ships.`;
   const text = [
     preview ? 'SAMPLE PREVIEW: NOT A REAL ORDER' : '',
@@ -147,11 +148,12 @@ function orderConfirmedEmail(order, { preview = false } = {}) {
     `Thank you, ${firstName(order.customer_name)}. We have received your payment and accepted your order for The Reality Manual.`,
     '',
     'The Reality Manual is not a mass-produced paperback. Each hardcover copy is individually printed and bound to order by a specialist book manufacturer in England.',
+    'No more than 500 copies of this first edition will be sold. Once sold out, this edition will not return. The author is rewriting the book for a second edition.',
     '',
     'We are arranging production with our book manufacturer in England. If that takes longer than expected, you do not need to pay again or take any action. We aim to resolve any printer issue within 60 hours and will issue a full refund if we cannot fulfill your order. Once in production, please allow up to 15 working days before dispatch. We will email you when your copy ships.',
     '',
     `Order: ${orderNumber}`,
-    'Edition: Hardcover, Deluxe First Edition',
+    'Edition: Hardcover, Limited First Edition',
     `Quantity: ${order.quantity || 1}`,
     `Total: ${formatMoney(order.total_price_cents, order.currency)} ${String(order.currency || 'usd').toUpperCase()}`,
     'Delivering to:',

@@ -160,9 +160,12 @@
       });
       setupStage = 'availability_response';
       if (!availability.ok) throw new Error('checkout_availability_unavailable');
-      checkoutPaused = !(await availability.json()).available;
+      const availabilityState = await availability.json();
+      checkoutPaused = !availabilityState.available;
       if (checkoutPaused) {
-        showFormError('Orders are temporarily unavailable while we resolve a printer issue. No payment has been taken. Please check back later.', 'checkout_unavailable');
+        showFormError(availabilityState.reason === 'first_edition_sold_out'
+          ? 'The limited first edition is sold out. No payment has been taken.'
+          : 'Orders are temporarily unavailable while we resolve a printer issue. No payment has been taken. Please check back later.', 'checkout_unavailable');
         submitButton.disabled = true;
         return;
       }
@@ -778,7 +781,7 @@
         }
         showFormError(orderResponse.message || 'We could not process your order. Please review your details.',
           res.status === 409 ? 'checkout_quote_changed' : res.status >= 500 ? 'checkout_server_error' : 'checkout_rejected');
-        submitButton.disabled = false;
+        submitButton.disabled = orderResponse.error === 'first_edition_sold_out';
         submitButton.textContent = `Pay ${formatCents(currentTotalCents)}`;
         return;
       }

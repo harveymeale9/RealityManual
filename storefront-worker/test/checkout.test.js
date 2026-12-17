@@ -74,6 +74,36 @@ test('checkout saves one D1 order and returns the existing browser contract', as
   sqlite.close();
 });
 
+test('first-edition cap reserves copies before creating a Stripe payment', async () => {
+  const { sqlite, env } = fixture();
+  sqlite.prepare(`INSERT INTO orders(id,customer_name,email,phone,country,street1,city,postal_code,
+    quantity,book_price_cents,shipping_price_cents,total_price_cents,order_status)
+    VALUES('existing','Earlier customer','earlier@example.test','555','US','1 Road','City','10001',
+    499,6500,1000,7500,'SHIPPED')`).run();
+  let paymentCalls = 0;
+  const services = { quote: async (_env, _country, _postcode, quantity) => ({
+    ...totals, quantity, bookSubtotalCents: 6500 * quantity, totalPriceCents: 6500 * quantity + 1810,
+  }), payments: () => ({ paymentIntents: { create: async () => {
+    paymentCalls++;
+    return { id: 'pi_last_copy', client_secret: 'pi_last_copy_secret' };
+  } } }) };
+  const tooMany = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent',
+    { ...body, quantity: 2, quoted_total_price_cents: 14810 }), env, '/api/checkout/create-payment-intent', services);
+  assert.equal(tooMany.status, 409);
+  assert.equal((await tooMany.json()).error, 'first_edition_sold_out');
+  assert.equal(paymentCalls, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 1);
+
+  const lastCopy = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', body), env,
+    '/api/checkout/create-payment-intent', services);
+  assert.equal(lastCopy.status, 200);
+  assert.equal(paymentCalls, 1);
+  const availability = await checkoutRoute(new Request('https://example.test/api/checkout/availability'), env,
+    '/api/checkout/availability');
+  assert.deepEqual(await availability.json(), { available: false, reason: 'first_edition_sold_out' });
+  sqlite.close();
+});
+
 test('new checkout asks no preference, while cached explicit opt-out remains recorded', async () => {
   const { sqlite, db } = fixture();
   const { createOrder } = await import('../src/orderStore.js');

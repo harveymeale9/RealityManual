@@ -29,7 +29,9 @@ router.post('/recovery-email', (req, res) => {
 
 router.get('/availability', (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ available: !config.checkoutPaused });
+  if (config.checkoutPaused) return res.json({ available: false });
+  const available = orderService.firstEditionCopiesRemaining() > 0;
+  res.json({ available, ...(available ? {} : { reason: 'first_edition_sold_out' }) });
 });
 
 router.post('/create-payment-intent', async (req, res) => {
@@ -109,6 +111,8 @@ router.post('/create-payment-intent', async (req, res) => {
     totalPriceCents: totals.totalPriceCents,
     currency: totals.currency,
   });
+  if (!order) return res.status(409).json({ error: 'first_edition_sold_out',
+    message: 'The limited first edition is sold out. No payment has been started.' });
 
   try {
     const paymentIntent = await stripeService.createPaymentIntent({
