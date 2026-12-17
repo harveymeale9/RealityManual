@@ -2,7 +2,7 @@
 // delayed/duplicate Stripe event can never reopen a paid, printed or refunded
 // order, even if two Worker invocations race.
 const PAID_STATES = new Set(['PAYMENT_RECEIVED', 'FULFILLMENT_RETRY', 'BOOKVAULT_ACCEPTED', 'SHIPPED']);
-export const FIRST_EDITION_LIMIT = 500;
+export const FIRST_EDITION_LIMIT = 350;
 
 // Count pending, paid and refunded orders, plus failed payments that still
 // have a PaymentIntent (which can recover). Only failed setup attempts with

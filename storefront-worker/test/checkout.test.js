@@ -79,7 +79,7 @@ test('first-edition cap reserves copies before creating a Stripe payment', async
   sqlite.prepare(`INSERT INTO orders(id,customer_name,email,phone,country,street1,city,postal_code,
     quantity,book_price_cents,shipping_price_cents,total_price_cents,order_status)
     VALUES('existing','Earlier customer','earlier@example.test','555','US','1 Road','City','10001',
-    499,6500,1000,7500,'SHIPPED')`).run();
+    349,6500,1000,7500,'SHIPPED')`).run();
   let paymentCalls = 0;
   const services = { quote: async (_env, _country, _postcode, quantity) => ({
     ...totals, quantity, bookSubtotalCents: 6500 * quantity, totalPriceCents: 6500 * quantity + 1810,
