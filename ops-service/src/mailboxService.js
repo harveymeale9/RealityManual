@@ -87,6 +87,9 @@ function setup(db, options) {
       thread_id TEXT PRIMARY KEY, handled_at TEXT NOT NULL,
       FOREIGN KEY(thread_id) REFERENCES mailbox_threads(id)
     );
+    CREATE TABLE IF NOT EXISTS mail_owner_handled_senders (
+      email TEXT PRIMARY KEY, reason TEXT NOT NULL, created_at TEXT NOT NULL
+    );
   `);
   try { db.exec('ALTER TABLE mailbox_messages ADD COLUMN internet_message_id TEXT'); } catch (e) { /* already exists */ }
   try { db.exec("ALTER TABLE mailbox_messages ADD COLUMN references_json TEXT NOT NULL DEFAULT '[]'"); } catch (e) { /* already exists */ }
@@ -198,7 +201,15 @@ function setup(db, options) {
     }
     const stamp = clean(input.receivedAt, 64) || now();
     const replyTarget = clean(input.inReplyTo, 500);
-    const referenced = replyTarget ? db.prepare('SELECT thread_id FROM mailbox_messages WHERE internet_message_id=?').get(replyTarget) : null;
+    const references = Array.isArray(input.references) ? input.references : [];
+    const knownMessage = db.prepare('SELECT thread_id FROM mailbox_messages WHERE internet_message_id=?');
+    let referenced = replyTarget ? knownMessage.get(replyTarget) : null;
+    // Some mail clients omit In-Reply-To but keep the earlier Message-ID in
+    // References. Preserve the owner-handled thread instead of creating a
+    // fresh, automatically answered conversation.
+    for (let i = references.length - 1; !referenced && i >= 0; i--) {
+      referenced = knownMessage.get(clean(references[i], 500));
+    }
     const threadId = ensureThread({
       threadId: input.threadId || (referenced && referenced.thread_id),
       subject: input.subject,
@@ -233,10 +244,18 @@ function setup(db, options) {
     return messageRow(db.prepare('SELECT * FROM mailbox_messages WHERE id=?').get(id));
   }
 
+  function resolvedThreadId(body) {
+    const requested = clean(body && body.threadId, 128);
+    if (requested) return requested;
+    const replyId = clean(body && body.inReplyTo, 128);
+    const reply = replyId && db.prepare('SELECT thread_id FROM mailbox_messages WHERE id=?').get(replyId);
+    return reply ? reply.thread_id : '';
+  }
+
   function saveDraft(body, files) {
     body = body || {};
     const stamp = now();
-    let threadId = clean(body.threadId, 128);
+    let threadId = resolvedThreadId(body);
     if (!threadId || !db.prepare('SELECT id FROM mailbox_threads WHERE id=?').get(threadId)) {
       threadId = ensureThread({ subject: body.subject, participants: json(body.to, []), folder: 'drafts', createdAt: stamp });
     }
@@ -288,10 +307,25 @@ function setup(db, options) {
     return !!(threadId && db.prepare('SELECT 1 FROM mail_owner_handled_threads WHERE thread_id=?').get(threadId));
   }
 
+  function recipientEmails(value) {
+    const list = Array.isArray(value) ? value : json(value, []);
+    return (Array.isArray(list) ? list : []).map(function (item) {
+      return clean(typeof item === 'string' ? item : item && item.email, 500).toLowerCase();
+    }).filter(function (email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email); });
+  }
+
+  function ownerHandlesRecipient(to) {
+    return recipientEmails(to).some(function (email) {
+      return !!db.prepare('SELECT 1 FROM mail_owner_handled_senders WHERE email=?').get(email);
+    });
+  }
+
   async function deliverDraft(draft, ownerComposed = false) {
     // A personal owner reply takes this conversation out of autonomous
     // support, including work that was queued before the owner replied.
-    if (!ownerComposed && ownerHandlesThread(draft.threadId)) throw new Error('owner_handled_thread');
+    if (!ownerComposed && (ownerHandlesThread(draft.threadId) || ownerHandlesRecipient(draft.to))) {
+      throw new Error('owner_handled_thread');
+    }
     const attachments = db.prepare('SELECT * FROM mailbox_attachments WHERE message_id=?').all(draft.id).map(function (row) {
       return { filename: row.file_name, contentType: row.mime_type, path: path.join(attachmentDir, row.storage_name), cid: row.content_id || undefined };
     });
@@ -301,9 +335,18 @@ function setup(db, options) {
     const stamp = now();
     db.prepare("UPDATE mailbox_messages SET status='sent',sent_at=?,internet_message_id=?,references_json=? WHERE id=?")
       .run(stamp, clean(result && result.id, 500) || null, JSON.stringify(references), draft.id);
-    if (ownerComposed) db.prepare(`INSERT INTO mail_owner_handled_threads(thread_id,handled_at)
-      VALUES(?,?) ON CONFLICT(thread_id) DO UPDATE SET handled_at=excluded.handled_at`)
-      .run(draft.threadId, stamp);
+    const ownerTakeover = ownerComposed && !!db.prepare(
+      "SELECT 1 FROM mailbox_messages WHERE thread_id=? AND direction='inbound' LIMIT 1"
+    ).get(draft.threadId);
+    if (ownerTakeover) {
+      db.prepare(`INSERT INTO mail_owner_handled_threads(thread_id,handled_at)
+        VALUES(?,?) ON CONFLICT(thread_id) DO UPDATE SET handled_at=excluded.handled_at`)
+        .run(draft.threadId, stamp);
+      for (const email of recipientEmails(draft.to)) {
+        db.prepare(`INSERT INTO mail_owner_handled_senders(email,reason,created_at) VALUES(?,?,?)
+          ON CONFLICT(email) DO NOTHING`).run(email, 'Harvey personally replied in Content Studio', stamp);
+      }
+    }
     db.prepare("UPDATE mailbox_threads SET folder='sent',updated_at=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM mailbox_messages WHERE thread_id=? AND direction='inbound')")
       .run(stamp, draft.threadId, draft.threadId);
     refreshThread(draft.threadId);
@@ -313,7 +356,9 @@ function setup(db, options) {
   async function sendAutomated(input) {
     if (!configured()) throw new Error('mailbox_not_connected');
     input = input || {};
-    if (ownerHandlesThread(input.threadId)) throw new Error('owner_handled_thread');
+    if (ownerHandlesThread(resolvedThreadId(input)) || ownerHandlesRecipient(input.to)) {
+      throw new Error('owner_handled_thread');
+    }
     const draft = saveDraft({
       threadId: input.threadId,
       to: JSON.stringify(Array.isArray(input.to) ? input.to : []),
@@ -398,7 +443,8 @@ function setup(db, options) {
   router.post('/send', upload.array('attachments', 12), async function (req, res, next) {
     try {
       const ownerComposed = bool(req.body && req.body.ownerComposed);
-      if (!ownerComposed && ownerHandlesThread(req.body && req.body.threadId)) {
+      if (!ownerComposed && (ownerHandlesThread(resolvedThreadId(req.body)) ||
+          ownerHandlesRecipient(req.body && req.body.to))) {
         (req.files || []).forEach(function (file) { try { fs.unlinkSync(file.path); } catch (error) {} });
         return res.status(409).json({ error: 'owner_handled_thread' });
       }

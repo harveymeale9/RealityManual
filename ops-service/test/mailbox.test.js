@@ -99,7 +99,11 @@ test('configured transport sends a stored message and exposes it in Sent', async
   app.use('/api/mailbox', service.router);
   const server = app.listen(0);
   t.after(function () { server.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const incoming = service.ingest({ providerId: 'customer-original', internetMessageId: '<customer-original@example.com>',
+    fromEmail: 'customer@example.com', subject: 'Your Reality Manual', textBody: 'A question for Harvey' });
   const form = new FormData();
+  form.append('threadId', incoming.threadId);
+  form.append('inReplyTo', incoming.id);
   form.append('to', JSON.stringify(['customer@example.com']));
   form.append('cc', '[]');
   form.append('subject', 'Your Reality Manual');
@@ -114,9 +118,16 @@ test('configured transport sends a stored message and exposes it in Sent', async
   assert.equal(sent.length, 1);
   assert.equal(sent[0].message.from.name, 'Reality Manual Support');
   assert.equal(db.prepare('SELECT 1 FROM mail_owner_handled_threads WHERE thread_id=?').get(body.message.threadId)['1'], 1);
+  assert.equal(db.prepare('SELECT 1 FROM mail_owner_handled_senders WHERE email=?').get('customer@example.com')['1'], 1);
   await assert.rejects(service.sendAutomated({ threadId: body.message.threadId,
     inReplyTo: body.message.id, to: ['customer@example.com'], subject: 'Re: Your Reality Manual',
     textBody: 'Automated follow-up' }), /owner_handled_thread/);
+  await assert.rejects(service.sendAutomated({ to: ['customer@example.com'],
+    subject: 'New subject', textBody: 'Unthreaded automated follow-up' }), /owner_handled_thread/);
+  const referencedReply = service.ingest({ providerId: 'owner-references-only',
+    internetMessageId: '<reader-reply@example.com>', references: [body.message.internetMessageId],
+    fromEmail: 'customer@example.com', subject: 'Re: Your Reality Manual', textBody: 'Thanks!' });
+  assert.equal(referencedReply.threadId, body.message.threadId);
   const blockedForm = new FormData();
   blockedForm.append('threadId', body.message.threadId);
   blockedForm.append('to', JSON.stringify(['customer@example.com']));
@@ -125,6 +136,14 @@ test('configured transport sends a stored message and exposes it in Sent', async
   const blocked = await fetch('http://127.0.0.1:' + server.address().port + '/api/mailbox/send',
     { method: 'POST', body: blockedForm });
   assert.equal(blocked.status, 409);
+  const replyForm = new FormData();
+  replyForm.append('inReplyTo', referencedReply.id);
+  replyForm.append('to', JSON.stringify(['customer@example.com']));
+  replyForm.append('subject', 'Re: Your Reality Manual');
+  replyForm.append('textBody', 'Another automated follow-up');
+  const blockedReply = await fetch('http://127.0.0.1:' + server.address().port + '/api/mailbox/send',
+    { method: 'POST', body: replyForm });
+  assert.equal(blockedReply.status, 409);
   assert.equal(sent.length, 1);
   const automated = await service.sendAutomated({
     to: ['harvey@example.com'], cc: [], subject: 'Weekly report',
@@ -133,8 +152,17 @@ test('configured transport sends a stored message and exposes it in Sent', async
   assert.equal(automated.status, 'sent');
   assert.equal(automated.from.name, 'Reality Manual Support');
   assert.equal(sent.length, 2);
+  const fresh = new FormData();
+  fresh.append('to', JSON.stringify(['new@example.com']));
+  fresh.append('subject', 'A new message');
+  fresh.append('textBody', 'Hello');
+  fresh.append('ownerComposed', 'true');
+  const freshResponse = await fetch('http://127.0.0.1:' + server.address().port + '/api/mailbox/send',
+    { method: 'POST', body: fresh });
+  assert.equal(freshResponse.status, 200);
+  assert.equal(db.prepare('SELECT 1 FROM mail_owner_handled_senders WHERE email=?').get('new@example.com'), undefined);
   const sentResponse = await fetch('http://127.0.0.1:' + server.address().port + '/api/mailbox/threads?folder=sent');
-  assert.equal((await sentResponse.json()).threads.length, 2);
+  assert.equal((await sentResponse.json()).threads.length, 3);
 });
 
 test('mailbox sync imports provider messages and reports connection health', async function (t) {
