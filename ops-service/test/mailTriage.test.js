@@ -135,6 +135,43 @@ test('human replies to storefront emails are alerted even when they only offer f
   triage.close();
 });
 
+test('unsolicited book feedback alerts Harvey even when support is also queued', async function (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-book-feedback-mail-'));
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE voice_messages (
+    id TEXT PRIMARY KEY,mode TEXT NOT NULL,transcript TEXT NOT NULL,status TEXT NOT NULL,
+    reply_text TEXT,created_at TEXT NOT NULL,completed_at TEXT,
+    agent TEXT NOT NULL DEFAULT 'codex',notification_kind TEXT NOT NULL DEFAULT 'conversation',
+    notification_unread INTEGER NOT NULL DEFAULT 0,source_ref TEXT
+  );`);
+  const mailbox = mailboxService.setup(db, { dataDir: dir, autoSync: false });
+  t.after(function () { mailbox.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const feedback = mailbox.ingest({ providerId: 'unsolicited-book-feedback', fromEmail: 'reader@example.com',
+    subject: 'My thoughts on the book', textBody: 'Chapter 7 changed how I think about work.',
+    receivedAt: '2026-12-20T13:00:00Z' });
+  const shipping = mailbox.ingest({ providerId: 'shipping-only', fromEmail: 'other@example.com',
+    subject: 'Where is my order?', textBody: 'When will the book arrive?',
+    receivedAt: '2026-12-20T13:01:00Z' });
+  const queued = [];
+  const triage = mailTriageService.setup(db, { autoStart: false, supportAgentEnabled: true,
+    enqueueSupportWork: async function (item) { queued.push(item.message.id); },
+    classify: async function (input) {
+      assert.match(input.prompt, /Set bookFeedback=true/);
+      return { important: true, category: 'Reader feedback',
+        summary: input.message.id === feedback.id ? 'Reader says chapter 7 changed how they think about work.' : 'Reader asks when order will arrive.',
+        actionRequired: false, suggestedNextStep: 'No action needed right now.', reason: 'Human message.',
+        supportReplyNeeded: true, escalateOwner: false, bookFeedback: input.message.id === feedback.id,
+        courtesyReplyEligible: false, courtesyReplyReason: 'Support handles this.' };
+    } });
+  const result = await triage.processPending(5);
+  assert.equal(result.alerted, 1);
+  assert.deepEqual(queued, [feedback.id, shipping.id]);
+  const alert = db.prepare("SELECT reply_text FROM voice_messages WHERE notification_kind='mail_alert' AND source_ref=?").get(feedback.id);
+  assert.match(alert.reply_text, /chapter 7 changed/);
+  assert.equal(db.prepare('SELECT important FROM mail_triage WHERE message_id=?').get(shipping.id).important, 0);
+  triage.close();
+});
+
 test('mail triage archives every digested email and creates one durable alert only for important mail', async function (t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-mail-triage-'));
   const db = new Database(':memory:');
