@@ -51,6 +51,38 @@ test('owner-handled sender or thread alerts without queueing an automatic suppor
   triage.close();
 });
 
+test('Kenneth illustration referral reaches Harvey and blocks automatic replies', async function (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-illustration-referral-'));
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE voice_messages (
+    id TEXT PRIMARY KEY,mode TEXT NOT NULL,transcript TEXT NOT NULL,status TEXT NOT NULL,
+    reply_text TEXT,created_at TEXT NOT NULL,completed_at TEXT,
+    agent TEXT NOT NULL DEFAULT 'codex',notification_kind TEXT NOT NULL DEFAULT 'conversation',
+    notification_unread INTEGER NOT NULL DEFAULT 0,source_ref TEXT
+  );`);
+  const mailbox = mailboxService.setup(db, { dataDir: dir, autoSync: false,
+    transport: { name: 'Test mail', send: async function () { assert.fail('owner-handled recipient must not be emailed'); } } });
+  t.after(function () { mailbox.close(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const referred = mailbox.ingest({ providerId: 'kenneth-referral', fromName: 'Mircea Constantin Serban',
+    fromEmail: 'mircea@example.com', subject: 'Illustration for The Reality Manual',
+    textBody: 'Kenneth mentioned your search for an illustrator. I would like to discuss the artwork.',
+    receivedAt: '2026-12-27T10:00:00Z' });
+  const triage = mailTriageService.setup(db, { autoStart: false, supportAgentEnabled: true,
+    enqueueSupportWork: async function () { assert.fail('illustration referral must not enter support queue'); },
+    classify: async function () { assert.fail('illustration referral must bypass ordinary classification'); } });
+  const result = await triage.processPending(5);
+  assert.equal(result.alerted, 1);
+  assert.equal(db.prepare('SELECT category FROM mail_triage WHERE message_id=?').get(referred.id).category, 'Illustration contact for Harvey');
+  assert.equal(db.prepare('SELECT 1 FROM mail_owner_handled_senders WHERE email=?').get('mircea@example.com')['1'], 1);
+  const alert = db.prepare("SELECT * FROM voice_messages WHERE notification_kind='mail_alert'").get();
+  assert.equal(alert.notification_unread, 1);
+  assert.match(alert.reply_text, /Support will not reply/);
+  await assert.rejects(mailbox.sendAutomated({ to: ['mircea@example.com'], subject: 'Re: Illustration',
+    textBody: 'An automatic response' }), /owner_handled_thread/);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM mailbox_messages WHERE direction='outbound'").get().n, 0);
+  triage.close();
+});
+
 test('support mode privately queues human customer replies without alerting Harvey or replying from classifier', async function (t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-mail-support-'));
   const db = new Database(':memory:');

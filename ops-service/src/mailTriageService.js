@@ -108,6 +108,19 @@ function customerEmailReply(row) {
   return /(?:making your copy of the reality manual|your copy of the reality manual is on its way|how are you finding the reality manual|couldn.t complete your order|face reveal!|an unfortunate typo)/.test(subject);
 }
 
+function kennethIllustrationContact(row) {
+  const sender = clean(row.from_email, 500).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender) || sender === 'k3cols21@gmail.com') return false;
+  const name = clean(row.from_name, 500).toLowerCase();
+  const subject = clean(row.subject, 1000).toLowerCase();
+  const body = plainBody(row).slice(0, 5000).toLowerCase();
+  const art = /\b(?:illustrat(?:ion|ions|or|ors|e|ed|ing)?|artist|artwork|drawings?|book art|cover art)\b/;
+  const namedContact = /\b(?:constantin mircea|mircea constantin(?: serban)?)\b/.test(name);
+  const referredContact = /\bkenneth\b/.test(subject + ' ' + body) &&
+    /\b(?:friend|referred|introduced|put (?:me|us) in touch|sent (?:me|us)|mentioned (?:you|your book)|contacted me)\b/.test(subject + ' ' + body);
+  return art.test(subject + ' ' + body) && (namedContact || referredContact);
+}
+
 function safeCourtesyRecipient(row) {
   const sender = clean(row.from_email, 500).toLowerCase();
   const body = plainBody(row).slice(0, 12000).toLowerCase();
@@ -285,11 +298,11 @@ function setup(db, options) {
     const important = ownerHandled || bookFeedback || (!routine && !supportQueued && (supportAgentEnabled
       ? (result.escalateOwner === true || forceImportant(row))
       : (customerReply || forceImportant(row) || result.important === true)));
-    const category = ownerHandled ? 'Owner-handled customer reply' : (clean(result.category, 100) || 'Email');
+    const category = ownerHandled ? (clean(result.category, 100) || 'Owner-handled customer reply') : (clean(result.category, 100) || 'Email');
     const summary = clean(result.summary, 2000) || clean(plainBody(row), 600) || 'No readable message body.';
     const actionRequired = ownerHandled || customerReply || result.actionRequired === true;
     const revealReply = customerReply && /face reveal!/i.test(clean(row.subject, 1000));
-    const nextStep = ownerHandled ? 'Harvey is handling this conversation. Review the new reply in Mailbox; the support agent will not respond.' :
+    const nextStep = ownerHandled ? (clean(result.suggestedNextStep, 1000) || 'Harvey is handling this conversation. Review the new reply in Mailbox; the support agent will not respond.') :
       supportQueued ? 'Queued privately for Reality Manual Support to handle.' :
       revealReply ? 'Review this reply in Mailbox. If the customer asks to stop emails, mark their address unsubscribed before any further follow-up; do not reply automatically.' :
       customerReply ? 'Review the message in Mailbox; do not reply until Harvey decides how to respond.' :
@@ -424,6 +437,18 @@ function setup(db, options) {
             db.prepare('SELECT 1 FROM mail_owner_handled_threads WHERE thread_id=?').get(row.thread_id);
           if (ownerHandled) {
             const outcome = complete(row, { summary: 'A new message arrived from the customer whose conversation Harvey is handling.' }, false, true);
+            processed++;
+            if (outcome.important) alerted++;
+            continue;
+          }
+          if (kennethIllustrationContact(row)) {
+            db.prepare(`INSERT OR IGNORE INTO mail_owner_handled_senders(email,reason,created_at) VALUES(?,?,?)`)
+              .run(clean(row.from_email, 500).toLowerCase(), 'Kenneth illustration referral: Harvey requested notification without support reply', new Date().toISOString());
+            const outcome = complete(row, {
+              category: 'Illustration contact for Harvey',
+              summary: 'A contact connected to Kenneth wrote about illustrations for the book.',
+              suggestedNextStep: 'Review the message in Mailbox. Harvey will handle any response; Reality Manual Support will not reply.'
+            }, false, true);
             processed++;
             if (outcome.important) alerted++;
             continue;
