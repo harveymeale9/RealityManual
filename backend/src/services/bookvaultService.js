@@ -12,6 +12,7 @@
 // call here hits their live API (see config.js and CLAUDE.md §26).
 
 const config = require('../config');
+const { latestGbpUsdRate } = require('./exchangeRateService');
 
 const REQUEST_TIMEOUT_MS = 8000;
 // The title is printed by BookVault UK. Partner 1 is confirmed by the live
@@ -64,7 +65,30 @@ async function request(method, path, body) {
   }
 }
 
-function orderPayload(order) {
+function declaredBookValueGbp(order, rate) {
+  const quantity = Number(order.quantity);
+  const unitCents = Number(order.book_price_cents);
+  const shippingCents = Number(order.shipping_price_cents);
+  const totalCents = Number(order.total_price_cents);
+  if (String(order.currency || '').toLowerCase() !== 'usd' ||
+      !Number.isSafeInteger(quantity) || quantity < 1 ||
+      !Number.isSafeInteger(unitCents) || unitCents <= 0 ||
+      !Number.isSafeInteger(shippingCents) || shippingCents < 0 ||
+      !Number.isSafeInteger(totalCents) || !Number.isFinite(rate) || rate <= 0) {
+    throw new Error('Cannot determine the paid book value for customs.');
+  }
+  const bookCents = unitCents * quantity;
+  if (!Number.isSafeInteger(bookCents) || totalCents - shippingCents !== bookCents) {
+    throw new Error('Paid book value does not match order total for customs.');
+  }
+  const declaredValue = Math.round(bookCents / rate) / 100;
+  if (!Number.isFinite(declaredValue) || declaredValue <= 0) {
+    throw new Error('Converted book value is invalid for customs.');
+  }
+  return declaredValue;
+}
+
+function orderPayload(order, rate) {
   if (!config.bookvault.titleIsbn) {
     throw new Error('BOOKVAULT_TITLE_ISBN is not configured.');
   }
@@ -102,12 +126,13 @@ function orderPayload(order) {
 
   // BookVault requires an explicit declaration when a UK account sends an
   // order overseas. The storefront does not collect destination duties or
-  // taxes (terms.html), so DDU keeps those charges with the recipient. Using
-  // the order value lets BookVault calculate the declaration rather than
-  // trusting a duplicated price assembled here.
+  // taxes (terms.html), so DDU keeps those charges with the recipient. The
+  // supplier's UseOrderValue means its production cost, not our sale price.
+  // Declare the customer's paid goods value excluding shipping instead.
   if (String(order.country || '').toUpperCase() !== 'GB') {
     payload.CustomsDeclaration = {
-      UseOrderValue: true,
+      UseOrderValue: false,
+      DeclaredValue: declaredBookValueGbp(order, rate),
       HSCode: '49019900',
       UseIOSS: false,
       IncoTerms: 'DDU',
@@ -202,10 +227,12 @@ async function submitOrder(order) {
     : await findOrderByDocRef(order.id);
   if (existing?.PodRef) return assertExistingOrderPaid(existing);
 
+  const rate = String(order.country || '').toUpperCase() === 'GB' ? null : await latestGbpUsdRate();
+
   const data = await request(
     'POST',
     '/Order?payMethod=Saved',
-    orderPayload(order),
+    orderPayload(order, rate),
   );
   // A BatchPayment response is a saved, pending payment rather than a hard
   // rejection. Its GET state below determines whether to wait or escalate.
@@ -316,4 +343,4 @@ async function getShippingQuote({ countryCode, postalCode, quantity = 1, shippin
   };
 }
 
-module.exports = { getShippingQuote, submitOrder, getOrder, findOrderByDocRef, cancelUnpaidDraft, orderPayload, assertExistingOrderPaid, isScheduledPaymentPending, isAwaitingBookVaultPayment, UK_PARTNER_ID };
+module.exports = { getShippingQuote, submitOrder, getOrder, findOrderByDocRef, cancelUnpaidDraft, orderPayload, declaredBookValueGbp, assertExistingOrderPaid, isScheduledPaymentPending, isAwaitingBookVaultPayment, UK_PARTNER_ID };

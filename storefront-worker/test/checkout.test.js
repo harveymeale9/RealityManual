@@ -401,6 +401,8 @@ test('a paid order receives one receipt and one BookVault DocRef submission', as
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
     calls.push([String(url), options.method]);
+    if (String(url).includes('frankfurter.dev')) return new Response(JSON.stringify({ base: 'GBP', quote: 'USD',
+      rate: 1.3, date: new Date().toISOString().slice(0, 10) }));
     if (String(url).includes('/emails')) return new Response(JSON.stringify({ id: 'email-one' }));
     if (String(url).includes('DocRef=')) return new Response(JSON.stringify({ Message: 'Not found' }), { status: 404 });
     if (options.method === 'POST') return new Response(JSON.stringify({ PodRef: 12345, Status: 'Active' }));

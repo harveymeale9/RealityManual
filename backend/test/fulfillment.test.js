@@ -62,7 +62,7 @@ function paidOrder() {
 }
 
 test('BookVault payload uses the checkout service and complete customer address', () => {
-  const payload = bookvaultService.orderPayload(paidOrder());
+  const payload = bookvaultService.orderPayload(paidOrder(), 1.3);
   assert.equal(payload.DocRef, payload.CustRef);
   assert.equal(payload.DispatchRequest.RequestedService, 'Specified');
   assert.deepEqual(payload.DispatchRequest.RequestedServID, [321]);
@@ -70,11 +70,18 @@ test('BookVault payload uses the checkout service and complete customer address'
   assert.equal(payload.Address.Country.ISO_Code, 'US');
   assert.equal(payload.Notifications.NotifyCustomer, false);
   assert.deepEqual(payload.CustomsDeclaration, {
-    UseOrderValue: true,
+    UseOrderValue: false,
+    DeclaredValue: 50,
     HSCode: '49019900',
     UseIOSS: false,
     IncoTerms: 'DDU',
   });
+});
+
+test('customs goods value excludes shipping and scales with quantity', () => {
+  const order = { ...paidOrder(), quantity: 2, total_price_cents: 13999 };
+  assert.equal(bookvaultService.declaredBookValueGbp(order, 1.3), 100);
+  assert.throws(() => bookvaultService.orderPayload({ ...order, total_price_cents: 14000 }, 1.3), /does not match/);
 });
 
 test('BookVault payload omits customs declaration for domestic UK orders', () => {

@@ -52,7 +52,9 @@ test('UK quote and order target the same print partner, and GBP is converted to 
     assert.equal(seen[0].CountryCode, 'CA');
     const order = bookvault.orderPayload({ id: 'test-order', shipping_service_id: 125,
       country: 'CA', quantity: 1, customer_name: 'Test', street1: 'Test', city: 'Test',
-      state: 'Test', postal_code: 'M5V 2T6', phone: '1234567890', email: 'test@example.com' });
+      state: 'Test', postal_code: 'M5V 2T6', phone: '1234567890', email: 'test@example.com',
+      book_price_cents: 6500, shipping_price_cents: total.shippingPriceCents,
+      total_price_cents: total.totalPriceCents, currency: 'usd' }, 1.339);
     assert.equal(order.PartnerID, seen[0].PartnerID);
     assert.deepEqual(order.DispatchRequest.RequestedServID, [125]);
   } finally {

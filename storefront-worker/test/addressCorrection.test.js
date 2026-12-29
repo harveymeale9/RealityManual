@@ -36,6 +36,8 @@ test('a paid address rejection sends the customer request without emailing the o
   const sent = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
+    if (String(url).includes('frankfurter.dev')) return Response.json({ base: 'GBP', quote: 'USD',
+      rate: 1.3, date: new Date().toISOString().slice(0, 10) });
     if (String(url).includes('api.resend.com/emails')) {
       sent.push(JSON.parse(options.body));
       return Response.json({ id: `mail-${sent.length}` });

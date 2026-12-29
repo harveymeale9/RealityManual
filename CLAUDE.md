@@ -25686,3 +25686,43 @@ the pipeline/Rough Ideas view with no Ideation tab or JavaScript errors. The
 obsolete API and script return 404. After the database quick-check and
 VACUUM, no `ideation_*` tables remain and the DB file is about 4.7 MB
 smaller. Historical full-database backups were not deleted.
+
+## Paid goods value for future overseas customs declarations (2026-12-29)
+
+Harvey asked that future international parcels declare the book's $65 USD
+product sale price, excluding the separately charged shipping. The live
+Lithuanian order showed why the prior payload was wrong: BookVault's v3
+OpenAPI definition explicitly says `UseOrderValue=true` uses its **own
+production value**, not the merchant's retail sale value. That order's API
+field was £19.77 although the purchaser paid $65 for the book. The actual
+carrier-facing declaration for that already-dispatched parcel is still
+unverified; do not edit its order or imply a retroactive correction.
+
+The active `storefront-worker` and paused VPS fallback now calculate the
+customer's paid goods subtotal from saved order money fields, excluding
+shipping. For a voucher order, subtract the voucher discount rather than
+claiming $65 was paid when it was not; for multiple copies, include each
+copy. Both paths validate that the goods amount plus shipping equals the
+saved total and fail closed on an invalid amount/currency/rate. They send
+`UseOrderValue=false` with `DeclaredValue` converted into the UK partner's
+GBP currency at a current GBP/USD reference rate. BookVault's non-creating
+`ValidateOrder?type=AddressCustoms` returned HTTP 200, `PodRef=0`, no
+critical error and the exact custom £50 value in a synthetic example at
+1.30 GBP/USD; this did not place a print order. Worker tests passed 62/62
+and VPS fallback tests passed 68/68. A Wrangler dry run succeeded; the
+production-routed Worker was deployed at 13:14 UTC, then its final guard
+build was deployed as version `1110d9da-5273-4f0f-8e63-95325b05b976`.
+Wrangler confirmed the production route and a live `/health` response was
+healthy. The VPS
+fallback is paused and was not rebuilt; its source is updated for any later
+controlled failover. No real payment or print order was created for testing.
+A private read-only check will verify the first real new overseas order's
+supplier declaration after this deployment.
+
+For the Lithuanian parcel, BookVault was asked once on Dec 29 at 11:14 UTC
+for actual customs paperwork and how to correct it, and only automated
+acknowledgements had arrived. Harvey explicitly said not to follow up with
+the supplier before 49 hours have elapsed, and to avoid a pointless chase if
+the recipient has already cleared the parcel. The private response check was
+rescheduled for Dec 31 12:30 UTC (after the 12:14 threshold); no additional
+supplier mail should be sent before then.

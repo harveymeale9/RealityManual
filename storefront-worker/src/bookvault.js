@@ -1,4 +1,5 @@
 import { normalizePostalCode } from './validation.js';
+import { gbpUsdRate } from './shipping.js';
 
 // BookVault has no sandbox or idempotency key. Every POST is preceded by a
 // DocRef lookup, and an ambiguous response is never followed by a blind POST.
@@ -21,7 +22,36 @@ async function request(env, method, path, body, fetcher = fetch) {
   return data;
 }
 
-export function orderPayload(order, isbn) {
+export function declaredBookValueGbp(order, rate) {
+  const quantity = Number(order.quantity);
+  const unitCents = Number(order.book_price_cents);
+  const discountCents = Number(order.voucher_discount_cents || 0);
+  const shippingCents = Number(order.shipping_price_cents);
+  const totalCents = Number(order.total_price_cents);
+  if (String(order.currency || '').toLowerCase() !== 'usd' ||
+      !Number.isSafeInteger(quantity) || quantity < 1 ||
+      !Number.isSafeInteger(unitCents) || unitCents <= 0 ||
+      !Number.isSafeInteger(discountCents) || discountCents < 0 ||
+      !Number.isSafeInteger(shippingCents) || shippingCents < 0 ||
+      !Number.isSafeInteger(totalCents) ||
+      !Number.isFinite(rate) || rate <= 0) {
+    throw new Error('Cannot determine the paid book value for customs.');
+  }
+  const bookCents = unitCents * quantity - discountCents;
+  if (!Number.isSafeInteger(bookCents) || bookCents <= 0 ||
+      totalCents - shippingCents !== bookCents) {
+    throw new Error('Paid book value does not match order total for customs.');
+  }
+  // The UK print partner declares in GBP. Exclude shipping, and convert the
+  // actual USD goods price (net of any voucher) to GBP at fulfillment time.
+  const declaredValue = Math.round(bookCents / rate) / 100;
+  if (!Number.isFinite(declaredValue) || declaredValue <= 0) {
+    throw new Error('Converted book value is invalid for customs.');
+  }
+  return declaredValue;
+}
+
+export function orderPayload(order, isbn, rate) {
   if (!isbn) throw new Error('BOOKVAULT_TITLE_ISBN is not configured.');
   const postalCode = normalizePostalCode(order.country, order.postal_code);
   if (!postalCode) throw new Error('Order postal code is invalid for its country.');
@@ -40,7 +70,10 @@ export function orderPayload(order, isbn) {
     OrderLines: [{ LineNumber: 1, ISBN: isbn, Quantity: Number(order.quantity) }],
   };
   if (String(order.country).toUpperCase() !== 'GB') {
-    payload.CustomsDeclaration = { UseOrderValue: true, HSCode: '49019900', UseIOSS: false, IncoTerms: 'DDU' };
+    payload.CustomsDeclaration = {
+      UseOrderValue: false, DeclaredValue: declaredBookValueGbp(order, rate),
+      HSCode: '49019900', UseIOSS: false, IncoTerms: 'DDU',
+    };
   }
   return payload;
 }
@@ -85,7 +118,8 @@ export async function submitOrder(env, order, fetcher = fetch) {
     ? await getOrder(env, order.bookvault_order_id, fetcher)
     : await findOrderByDocRef(env, order.id, fetcher);
   if (existing?.PodRef) return assertActive(existing);
-  const created = await request(env, 'POST', '/Order?payMethod=Saved', orderPayload(order, env.BOOKVAULT_TITLE_ISBN), fetcher);
+  const rate = String(order.country).toUpperCase() === 'GB' ? null : await gbpUsdRate(fetcher, Date.now());
+  const created = await request(env, 'POST', '/Order?payMethod=Saved', orderPayload(order, env.BOOKVAULT_TITLE_ISBN, rate), fetcher);
   if (!created?.PodRef || created.CriticalError ||
       !['active', 'batchpayment'].includes(String(created.Status || '').toLowerCase())) {
     const error = new Error('BookVault did not accept the order.');

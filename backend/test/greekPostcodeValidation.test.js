@@ -17,6 +17,8 @@ test('Greek checkout accepts five digits with or without the standard space', ()
 });
 
 test('fallback BookVault payload preserves Greek postcode digits and adds standard spacing', () => {
-  const payload = bookvault.orderPayload({ ...order, country: 'GR', id: 'test-gr', quantity: 1 });
+  const payload = bookvault.orderPayload({ ...order, country: 'GR', id: 'test-gr', quantity: 1,
+    book_price_cents: 6500, shipping_price_cents: 1000,
+    total_price_cents: 7500, currency: 'usd' }, 1.3);
   assert.equal(payload.Address.Postcode, '115 24');
 });
