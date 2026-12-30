@@ -5873,7 +5873,8 @@ const backgroundMonitors = backgroundMonitorService.setup(db, {
     // recovery already owns the existing pending row; do not insert or queue
     // it twice when the watcher retries its claim.
     if (stmts.getVoiceMessage.get(id)) return id;
-    stmts.insertVoiceMessage.run(id, 'execute', transcript, 'pending', stamp, null, normalizeVoiceAgent(item.agent), null);
+    if (item.private) stmts.insertPrivateMonitor.run(id, transcript, stamp);
+    else stmts.insertVoiceMessage.run(id, 'execute', transcript, 'pending', stamp, null, normalizeVoiceAgent(item.agent), null);
     voiceQueue.push({ id: id, mode: 'execute', text: prompt, agent: normalizeVoiceAgent(item.agent), imagePath: null, uploadPath: null });
     drainVoiceQueue();
     return id;

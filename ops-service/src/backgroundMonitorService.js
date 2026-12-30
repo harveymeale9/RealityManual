@@ -164,6 +164,7 @@ function setup(db, options) {
       const messageId = await enqueueContinuation({
         monitorId: row.id, title: row.title, agent: row.agent,
         messageId: continuationMessageId,
+        private: json(row.config_json, {}).private === true,
         prompt: row.continuation_prompt,
         result: outcome.result || {}
       });

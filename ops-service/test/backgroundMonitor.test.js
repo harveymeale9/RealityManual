@@ -57,6 +57,27 @@ test('ready monitor pauses below its weekly credit floor and resumes later', asy
   monitor.close(); db.close();
 });
 
+test('private follow-up passes its visibility flag to the durable enqueue path', async function () {
+  const db = new Database(':memory:');
+  const queued = [];
+  const monitor = service.setup(db, {
+    autoStart: false,
+    getUsage: async function () { return { providers: [] }; },
+    enqueueContinuation: async function (item) { queued.push(item); return 'private-message'; }
+  });
+  const row = monitor.register({
+    kind: 'time', title: 'Private customer follow-up',
+    continuationPrompt: 'Check the existing order and supplier reply.',
+    config: { at: '2020-01-01T00:00:00Z', private: true }
+  });
+  assert.equal((await monitor.checkRow(row)).status, 'triggered');
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].private, true);
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /if \(item\.private\) stmts\.insertPrivateMonitor\.run\(id, transcript, stamp\)/);
+  monitor.close(); db.close();
+});
+
 test('file monitor handles a null first observation and wakes after size stabilizes', async function () {
   const db = new Database(':memory:');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-file-monitor-'));
