@@ -3,7 +3,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
+const fs = require('node:fs');
+const path = require('node:path');
 const monitor = require('../src/checkoutIncidentMonitor');
+
+test('checkout incident work stays off the owner conversation feed', function () {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /stmts\.insertPrivateMonitor\.run\(incident\.id, prompt, stamp\)/);
+  assert.match(server, /'private_monitor'\s*,\s*0\)/);
+  assert.match(server, /notification_kind NOT IN \('superseded_mail_alert','mail_work','private_monitor'\)/);
+  assert.match(server, /notification_kind === 'private_monitor'/);
+  assert.match(server, /Record routine findings in the private work log, never in Project Manager chat/);
+});
 
 test('groups privacy-safe checkout blockers and ignores completed payment timeouts', function () {
   const db = new Database(':memory:');

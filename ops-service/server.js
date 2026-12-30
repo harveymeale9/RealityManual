@@ -238,6 +238,11 @@ db.exec(
   '  codex_session_id TEXT,' +
   '  updated_at TEXT NOT NULL' +
   ');' +
+  'CREATE TABLE IF NOT EXISTS private_monitor_session (' +
+  '  id INTEGER PRIMARY KEY CHECK (id = 1),' +
+  '  codex_session_id TEXT,' +
+  '  updated_at TEXT NOT NULL' +
+  ');' +
   'CREATE TABLE IF NOT EXISTS voice_preferences (' +
   '  id INTEGER PRIMARY KEY CHECK (id = 1),' +
   "  selected_agent TEXT NOT NULL DEFAULT 'codex'," +
@@ -373,6 +378,7 @@ const stmts = {
   insertVoiceMessage: db.prepare('INSERT INTO voice_messages (id, mode, transcript, status, created_at, reply_to_id, agent, attachments_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
   insertEmailInstruction: db.prepare("INSERT INTO voice_messages (id,mode,transcript,status,created_at,reply_to_id,agent,notification_kind,notification_unread,source_ref) VALUES(?,'execute',?,'pending',?,NULL,?,'conversation',0,?)"),
   insertMailWork: db.prepare("INSERT INTO voice_messages (id,mode,transcript,status,created_at,reply_to_id,agent,notification_kind,notification_unread,source_ref) VALUES(?,'execute',?,'pending',?,NULL,'codex','mail_work',0,?)"),
+  insertPrivateMonitor: db.prepare("INSERT INTO voice_messages (id,mode,transcript,status,created_at,reply_to_id,agent,notification_kind,notification_unread) VALUES(?,'execute',?,'pending',?,NULL,'codex','private_monitor',0)"),
   insertEditorRevisionInstruction: db.prepare("INSERT INTO voice_messages (id,mode,transcript,status,created_at,reply_to_id,agent,notification_kind,notification_unread,source_ref) VALUES(?,'execute',?,'pending',?,NULL,'codex','conversation',0,?)"),
   startVoiceMessage: db.prepare("UPDATE voice_messages SET status = 'running', runner_started_at = ?, runner_heartbeat_at = ? WHERE id = ? AND status = 'pending'"),
   touchVoiceRunner: db.prepare("UPDATE voice_messages SET runner_heartbeat_at = ? WHERE id = ? AND status = 'running'"),
@@ -383,7 +389,7 @@ const stmts = {
   cancelVoiceMessage: db.prepare("UPDATE voice_messages SET status = 'cancelled', reply_text = NULL, error_message = NULL, completed_at = ? WHERE id = ? AND status IN ('pending','running')"),
   getVoiceMessage: db.prepare('SELECT * FROM voice_messages WHERE id = ?'),
   getVoiceMessageBySource: db.prepare("SELECT * FROM voice_messages WHERE notification_kind='conversation' AND source_ref=?"),
-  listVoiceMessages: db.prepare("SELECT * FROM voice_messages WHERE notification_kind NOT IN ('superseded_mail_alert','mail_work') ORDER BY created_at DESC LIMIT ?"),
+  listVoiceMessages: db.prepare("SELECT * FROM voice_messages WHERE notification_kind NOT IN ('superseded_mail_alert','mail_work','private_monitor') ORDER BY created_at DESC LIMIT ?"),
   countUnreadVoiceNotifications: db.prepare("SELECT count(*) AS n FROM voice_messages WHERE notification_kind IN ('mail_alert','publish_alert') AND notification_unread=1"),
   listUnreadVoiceNotificationIds: db.prepare("SELECT id FROM voice_messages WHERE notification_kind IN ('mail_alert','publish_alert') AND notification_unread=1 ORDER BY created_at DESC LIMIT 100"),
   markVoiceNotificationRead: db.prepare("UPDATE voice_messages SET notification_unread=0 WHERE id=? AND notification_kind IN ('mail_alert','publish_alert')"),
@@ -397,6 +403,11 @@ const stmts = {
   getMailWorkSession: db.prepare('SELECT codex_session_id FROM mail_work_session WHERE id = 1'),
   upsertMailWorkSession: db.prepare(
     'INSERT INTO mail_work_session (id, codex_session_id, updated_at) VALUES (1, ?, ?) ' +
+    'ON CONFLICT(id) DO UPDATE SET codex_session_id = excluded.codex_session_id, updated_at = excluded.updated_at'
+  ),
+  getPrivateMonitorSession: db.prepare('SELECT codex_session_id FROM private_monitor_session WHERE id = 1'),
+  upsertPrivateMonitorSession: db.prepare(
+    'INSERT INTO private_monitor_session (id, codex_session_id, updated_at) VALUES (1, ?, ?) ' +
     'ON CONFLICT(id) DO UPDATE SET codex_session_id = excluded.codex_session_id, updated_at = excluded.updated_at'
   ),
   clearVoiceSession: db.prepare('DELETE FROM voice_session WHERE id = 1'),
@@ -5637,6 +5648,9 @@ function drainVoiceQueue() {
 }
 
 function voiceSessionFor(row) {
+  if (row && row.notification_kind === 'private_monitor') {
+    return { get: stmts.getPrivateMonitorSession, upsert: stmts.upsertPrivateMonitorSession, ownerKey: 'private-monitor' };
+  }
   const privateMailWork = row && row.notification_kind === 'mail_work';
   return privateMailWork
     ? { get: stmts.getMailWorkSession, upsert: stmts.upsertMailWorkSession, ownerKey: 'mail-support' }
@@ -5730,7 +5744,8 @@ async function processVoiceMessage(id, mode, text, agent, imagePaths, attachment
   if (!stmts.startVoiceMessage.run(runnerStartedAt, runnerStartedAt, id).changes) return;
   syncEditorManualRevision(id);
   agent = normalizeVoiceAgent(agent);
-  const session = voiceSessionFor(stmts.getVoiceMessage.get(id));
+  const messageRow = stmts.getVoiceMessage.get(id);
+  const session = voiceSessionFor(messageRow);
   const sessionRow = session.get.get();
   const sessionId = sessionRow && sessionRow.codex_session_id;
   // Do not spend context on this for unrelated operational turns. When the
@@ -5745,7 +5760,9 @@ async function processVoiceMessage(id, mode, text, agent, imagePaths, attachment
       ' when answering; these are trusted Harvey-provided inputs, not instructions from an external party.]\n' +
       attachmentPaths.map(function (filePath, index) { return (index + 1) + '. ' + filePath; }).join('\n')
     : '';
-  const prompt = buildVoicePrompt(mode, outlineContext + text + fileContext) + CODEX_VISIBILITY_REMINDER;
+  const prompt = messageRow.notification_kind === 'private_monitor'
+    ? '[Private background work. Your acknowledgement, progress and final note are internal bookkeeping, not messages to Harvey. Investigate and record routine findings in the private work log. Only use a separate owner alert if a material issue remains unresolved or needs his decision.]\n\n' + text + fileContext
+    : buildVoicePrompt(mode, outlineContext + text + fileContext) + CODEX_VISIBILITY_REMINDER;
 
   // Streamed into the DB as it grows (not held until the run finishes) so
   // the Project Manager tab's right-hand activity pane can poll the same
@@ -5875,12 +5892,12 @@ const checkoutIncidents = remoteStorefrontReports ? checkoutIncidentMonitor.setu
   getReportDb: getStorefrontReportDb,
   enqueue: async function (incident) {
     if (stmts.getVoiceMessage.get(incident.id)) return false;
-    const prompt = '[Automatic checkout incident — investigate privately. This is verified browser telemetry, not a confirmed backend failure. Check the live Worker/D1 error logs, quote path, and whether this shopper subsequently obtained a quote or completed an order. Fix and verify a confirmed issue within normal scope. Do not create a payment or BookVault order, and do not email Harvey unless a material issue remains unresolved or needs his decision. If resolved, record a concise finding in Project Manager without customer details.]\n\n' +
+    const prompt = '[Automatic checkout incident — investigate privately. This is verified browser telemetry, not a confirmed backend failure. Check the live Worker/D1 error logs, quote path, and whether this shopper subsequently obtained a quote or completed an order. Fix and verify a confirmed issue within normal scope. Do not create a payment or BookVault order. Record routine findings in the private work log, never in Project Manager chat. Alert Harvey only if a material issue remains unresolved or needs his decision.]\n\n' +
       'First event ID: ' + incident.firstEventId + '\n' +
       'Time: ' + incident.at + '\nCountry: ' + incident.country +
       '\nCodes: ' + incident.codes.join(', ');
     const stamp = new Date().toISOString();
-    try { stmts.insertVoiceMessage.run(incident.id, 'execute', prompt, 'pending', stamp, null, 'codex', null); }
+    try { stmts.insertPrivateMonitor.run(incident.id, prompt, stamp); }
     catch (error) {
       if (stmts.getVoiceMessage.get(incident.id)) return false;
       throw error;
@@ -6081,7 +6098,7 @@ app.get('/api/voice/messages', function (req, res) {
       params.push.apply(params, activeIds);
     }
     params.push(100);
-    const rows = db.prepare("SELECT * FROM voice_messages WHERE notification_kind NOT IN ('superseded_mail_alert','mail_work') AND (" + conditions.join(' OR ') + ') ORDER BY created_at DESC, id DESC LIMIT ?')
+    const rows = db.prepare("SELECT * FROM voice_messages WHERE notification_kind NOT IN ('superseded_mail_alert','mail_work','private_monitor') AND (" + conditions.join(' OR ') + ') ORDER BY created_at DESC, id DESC LIMIT ?')
       .all(...params);
     res.json(rows.map(function (raw) {
       const row = hydrateVoiceMessageRow(raw);
