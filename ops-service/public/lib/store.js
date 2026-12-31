@@ -391,7 +391,7 @@ window.RMStore = (function () {
       var dialogueLufs = Math.round(Number(s.dialogueLufsTarget));
       s.dialogueLufsTarget = Number.isFinite(dialogueLufs) ? Math.max(-18, Math.min(-14, dialogueLufs)) : d.dialogueLufsTarget;
       var musicBelow = Math.round(Number(s.musicBelowDialogueDb));
-      s.musicBelowDialogueDb = Number.isFinite(musicBelow) ? Math.max(15, Math.min(25, musicBelow)) : d.musicBelowDialogueDb;
+      s.musicBelowDialogueDb = Number.isFinite(musicBelow) ? Math.max(15, Math.min(35, musicBelow)) : d.musicBelowDialogueDb;
       var truePeak = Math.round(Number(s.audioTruePeakDbtp) * 2) / 2;
       s.audioTruePeakDbtp = Number.isFinite(truePeak) ? Math.max(-3, Math.min(-1, truePeak)) : d.audioTruePeakDbtp;
       s.musicDuckingEnabled = s.musicDuckingEnabled === true;

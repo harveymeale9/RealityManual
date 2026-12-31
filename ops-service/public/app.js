@@ -7728,7 +7728,7 @@
       dialogueLufsSelect.innerHTML = [-18, -17, -16, -15, -14].map(function (value) {
         return '<option value="' + value + '">' + value + ' LUFS</option>';
       }).join('');
-      musicBelowDialogueSelect.innerHTML = Array.from({ length: 11 }, function (_, index) {
+      musicBelowDialogueSelect.innerHTML = Array.from({ length: 21 }, function (_, index) {
         var value = index + 15;
         return '<option value="' + value + '">−' + value + ' dB</option>';
       }).join('');
@@ -7760,7 +7760,7 @@
         saveSettingsDebounced();
       });
       musicBelowDialogueSelect.addEventListener('change', function () {
-        settingsCache.musicBelowDialogueDb = Math.max(15, Math.min(25, parseInt(musicBelowDialogueSelect.value, 10) || 20));
+        settingsCache.musicBelowDialogueDb = Math.max(15, Math.min(35, parseInt(musicBelowDialogueSelect.value, 10) || 20));
         saveSettingsDebounced();
       });
       audioTruePeakSelect.addEventListener('change', function () {

@@ -91,7 +91,7 @@ function normalizeAudioMixSettings(input) {
   return {
     mode: input.audioMixMode === 'legacy_percent' || input.mode === 'legacy_percent' ? 'legacy_percent' : 'loudness',
     dialogueLufs: clampNumber(input.dialogueLufsTarget === undefined ? input.dialogueLufs : input.dialogueLufsTarget, -16, -18, -14, 1),
-    musicBelowDialogueDb: clampNumber(input.musicBelowDialogueDb, 20, 15, 25, 1),
+    musicBelowDialogueDb: clampNumber(input.musicBelowDialogueDb, 20, 15, 35, 1),
     truePeakDbtp: clampNumber(input.audioTruePeakDbtp === undefined ? input.truePeakDbtp : input.audioTruePeakDbtp, -1.5, -3, -1, 0.5),
     duckingEnabled: (input.musicDuckingEnabled === undefined ? input.duckingEnabled : input.musicDuckingEnabled) === true,
     legacyPercent: normalizeAmbientVolumePercent(input.ambientMusicVolumePercent === undefined ? input.legacyPercent : input.ambientMusicVolumePercent)

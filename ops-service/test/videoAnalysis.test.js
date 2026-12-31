@@ -96,7 +96,8 @@ test('measured audio profile normalizes safe settings and builds independent dia
     truePeakDbtp: -1.5, duckingEnabled: false, legacyPercent: 10
   });
   assert.equal(videoAnalysis.normalizeAudioMixSettings({ dialogueLufsTarget: -30 }).dialogueLufs, -18);
-  assert.equal(videoAnalysis.normalizeAudioMixSettings({ musicBelowDialogueDb: 99 }).musicBelowDialogueDb, 25);
+  assert.equal(videoAnalysis.normalizeAudioMixSettings({ musicBelowDialogueDb: 99 }).musicBelowDialogueDb, 35);
+  assert.equal(videoAnalysis.normalizeAudioMixSettings({ musicBelowDialogueDb: 27 }).musicBelowDialogueDb, 27);
   assert.equal(videoAnalysis.normalizeAudioMixSettings({ audioTruePeakDbtp: -2.3 }).truePeakDbtp, -2.5);
   assert.equal(videoAnalysis.normalizeAudioMixSettings({ audioMixMode: 'legacy_percent', ambientMusicVolumePercent: 13 }).legacyPercent, 13);
   const normalizedDucking = videoAnalysis.normalizeAudioMixSettings({ musicDuckingEnabled: true, dialogueLufsTarget: -15, audioTruePeakDbtp: -2 });
