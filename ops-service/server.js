@@ -49,6 +49,7 @@ const metaPublisherService = require('./src/metaPublisher');
 const facebookPublishMedia = require('./src/facebookPublishMedia');
 const facebookReplay = require('./src/facebookReplay');
 const facebookShortformPause = require('./src/facebookShortformPause');
+const facebookPublishingPause = require('./src/facebookPublishingPause');
 const shortformSchedule = require('./src/shortformSchedule');
 const longformScheduleVerification = require('./src/longformScheduleVerification');
 const topicSchedule = require('./src/topicSchedule');
@@ -175,7 +176,10 @@ const buffer = bufferService.setup({
 const TIKTOK_PUBLISHING_ENABLED = process.env.TIKTOK_PUBLISHING_ENABLED === 'true';
 // Direct Facebook short-form publishing is on again. An explicit false remains
 // available for a later owner-requested pause without removing the pipeline.
-const FACEBOOK_SHORTFORM_PUBLISHING_ENABLED = process.env.FACEBOOK_SHORTFORM_PUBLISHING_ENABLED !== 'false';
+// Harvey is deliberately not posting to Facebook. Resuming requires an
+// explicit owner-set flag; a valid Meta token alone never resumes publishing.
+const FACEBOOK_PUBLISHING_ENABLED = process.env.FACEBOOK_PUBLISHING_ENABLED === 'true';
+const FACEBOOK_SHORTFORM_PUBLISHING_ENABLED = FACEBOOK_PUBLISHING_ENABLED && process.env.FACEBOOK_SHORTFORM_PUBLISHING_ENABLED !== 'false';
 const ACTIVE_SHORT_PLATFORMS = (TIKTOK_PUBLISHING_ENABLED
   ? ['ytshort', 'tiktok', 'instagram', 'facebook']
   : ['ytshort', 'instagram', 'facebook']).filter(function (platform) {
@@ -1336,6 +1340,7 @@ app.get('/api/meta/status', requireAuth, function (req, res) {
     redirectUri: META_REDIRECT_URI,
     authorized: !!(configured && row.user_access_token),
     connected: !!(configured && row.page_access_token),
+    facebookPublishingEnabled: FACEBOOK_PUBLISHING_ENABLED,
     facebookShortformPublishingEnabled: FACEBOOK_SHORTFORM_PUBLISHING_ENABLED,
     page: row && row.page_id ? { id: row.page_id, name: row.page_name } : null,
     instagram: row && row.instagram_account_id ? { id: row.instagram_account_id, username: row.instagram_username } : null
@@ -2416,7 +2421,7 @@ app.put('/api/store/:storeName/:id', function (req, res) {
       req.body.contentType = '';
       req.body.contentTypeSelectionExplicit = false;
     }
-    if (facebookShortformPause.paused(req.body, FACEBOOK_SHORTFORM_PUBLISHING_ENABLED) && Array.isArray(req.body.platforms)) {
+    if ((!FACEBOOK_PUBLISHING_ENABLED || facebookShortformPause.paused(req.body, FACEBOOK_SHORTFORM_PUBLISHING_ENABLED)) && Array.isArray(req.body.platforms)) {
       req.body.platforms = req.body.platforms.filter(function (platform) { return platform !== 'facebook'; });
     }
     // Filmed and Uploaded are now one planning state. Tabs left open before
@@ -4175,6 +4180,7 @@ function publishRetryDelay(attempts) {
   return PUBLISH_RETRY_DELAYS_MS[Math.min(Math.max(0, attempts), PUBLISH_RETRY_DELAYS_MS.length - 1)];
 }
 async function notifyPublishRetry(piece) {
+  if (!FACEBOOK_PUBLISHING_ENABLED && (piece.publishRetryDestinations || []).every(function (d) { return d.platform === 'facebook'; })) return;
   if ((Number(piece.publishRetryAttempts) || 0) < 5 || piece.publishRetryAlertSentAt ||
       (piece.publishRetryAlertLastAttemptAt && Date.now() - Date.parse(piece.publishRetryAlertLastAttemptAt) < 60 * 60 * 1000)) return;
   const attemptedAt = new Date().toISOString();
@@ -4205,7 +4211,8 @@ function recordPublishRetryState(id, destinations, attemptedRetry) {
     if (destination && PUBLISH_PLATFORMS.includes(destination.platform)) byPlatform.set(destination.platform, destination);
   });
   const failed = Array.from(byPlatform.values()).filter(function (destination) {
-    return piece[publishStatusField(destination.platform)] === 'error';
+    return (FACEBOOK_PUBLISHING_ENABLED || destination.platform !== 'facebook') &&
+      piece[publishStatusField(destination.platform)] === 'error';
   });
   piece.publishRetryDestinations = failed;
   if (failed.length) {
@@ -4363,6 +4370,18 @@ function pauseUnpublishedFacebookShortWork() {
   return changed;
 }
 
+function pauseUnpublishedFacebookWork() {
+  if (FACEBOOK_PUBLISHING_ENABLED) return 0;
+  let changed = 0;
+  for (const piece of allPieceRecords()) {
+    if (!facebookPublishingPause.removeUnpublished(piece)) continue;
+    piece.updatedAt = new Date().toISOString();
+    savePieceRecord(piece);
+    changed++;
+  }
+  return changed;
+}
+
 function restoreUnpublishedFacebookShortWork() {
   if (!FACEBOOK_SHORTFORM_PUBLISHING_ENABLED) return 0;
   const row = stmts.getOne.get('settings', 'settings');
@@ -4385,6 +4404,7 @@ function restoreUnpublishedFacebookShortWork() {
 let facebookReplayInFlight = false;
 let facebookReplaySeeded = false;
 async function seedFacebookReplay() {
+  if (!FACEBOOK_PUBLISHING_ENABLED) return;
   if (facebookReplaySeeded) return;
   const manifest = await r2Storage.readJson(facebookReplay.MANIFEST_KEY);
   const entries = manifest && manifest.pieces;
@@ -4426,6 +4446,7 @@ async function seedFacebookReplay() {
 }
 
 async function advanceFacebookReplay() {
+  if (!FACEBOOK_PUBLISHING_ENABLED) return;
   if (facebookReplayInFlight || !facebookReplaySeeded) return;
   facebookReplayInFlight = true;
   try {
@@ -4926,6 +4947,11 @@ function schedulePublishingQueueDrain() {
 
 async function runPlatformPublishBatch(id, destinations, options) {
   options = options || {};
+  if (!FACEBOOK_PUBLISHING_ENABLED) {
+    pauseUnpublishedFacebookWork();
+    destinations = destinations.filter(function (destination) { return destination.platform !== 'facebook'; });
+    if (!destinations.length) return;
+  }
   if (!FACEBOOK_SHORTFORM_PUBLISHING_ENABLED) {
     pauseUnpublishedFacebookShortWork();
     const piece = getPieceRecord(id);
@@ -5359,6 +5385,7 @@ app.post('/api/publish/:id', requireAuthOrReviewer, async function (req, res) {
   }).filter(function (destination) {
     return PUBLISH_PLATFORMS.includes(destination.platform) && selected.includes(destination.platform) &&
       (TIKTOK_PUBLISHING_ENABLED || destination.platform !== 'tiktok') &&
+      (FACEBOOK_PUBLISHING_ENABLED || destination.platform !== 'facebook') &&
       facebookShortformPause.allowed(piece, destination, FACEBOOK_SHORTFORM_PUBLISHING_ENABLED) &&
       (req.sessionRole !== 'youtube-reviewer' || destination.platform === 'ytlong' || destination.platform === 'ytshort');
   });
@@ -5380,6 +5407,7 @@ app.post('/api/publish/:id', requireAuthOrReviewer, async function (req, res) {
 
   piece.publishBatchPlatforms = uniquePublishDestinations(selected.filter(function (platform) {
     return PUBLISH_PLATFORMS.includes(platform) && (TIKTOK_PUBLISHING_ENABLED || platform !== 'tiktok') &&
+      (FACEBOOK_PUBLISHING_ENABLED || platform !== 'facebook') &&
       facebookShortformPause.allowed(piece, { platform: platform }, FACEBOOK_SHORTFORM_PUBLISHING_ENABLED);
   }).map(function (platform) { return { platform: platform }; })).map(function (d) { return d.platform; });
   piece.publishBatchDestinations = destinations;
@@ -6499,6 +6527,8 @@ const httpServer = app.listen(PORT, function () {
   if (pausedTiktokPieces) console.log('TikTok owner pause: removed unpublished destinations from ' + pausedTiktokPieces + ' piece(s)');
   const pausedFacebookPieces = pauseUnpublishedFacebookShortWork();
   if (pausedFacebookPieces) console.log('Facebook short-form pause: removed unpublished destinations from ' + pausedFacebookPieces + ' piece(s)');
+  const pausedFacebookAllPieces = pauseUnpublishedFacebookWork();
+  if (pausedFacebookAllPieces) console.log('Facebook owner pause: removed unpublished destinations from ' + pausedFacebookAllPieces + ' piece(s)');
   const restoredFacebookPieces = restoreUnpublishedFacebookShortWork();
   if (restoredFacebookPieces) console.log('Facebook short-form re-enabled for ' + restoredFacebookPieces + ' unpublished piece(s)');
   seedFacebookReplay().then(advanceFacebookReplay)

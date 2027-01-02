@@ -25,19 +25,23 @@
   var MANUAL_STAGE_IDS = window.RMStore.STAGES.slice(0, UPLOADED_INDEX + 1).map(function (s) { return s.id; });
   var AUTO_STAGE_IDS = window.RMStore.STAGES.slice(UPLOADED_INDEX + 1).map(function (s) { return s.id; });
 
-  // Direct Facebook short-form posting is paused while Instagram cross-posts
-  // Reels. Preserve its wiring so the server flag can restore it later.
+  // Facebook publishing is owner-paused. Keep the wiring for a deliberate
+  // future re-enable, but do not offer paused destinations in the UI.
   var PLATFORM_PRESET_BY_TYPE = {
     ultra_short: ['ytshort', 'tiktok', 'instagram'],
     short: ['ytshort', 'tiktok', 'instagram'],
     long_short: ['ytshort', 'tiktok', 'instagram'],
-    longform: ['ytlong', 'facebook']
+    longform: ['ytlong']
   };
+  function facebookPublishingEnabled() {
+    return !!(metaStatusCache && metaStatusCache.facebookPublishingEnabled);
+  }
   function directFacebookShortEnabled() {
     return !!(metaStatusCache && metaStatusCache.facebookShortformPublishingEnabled);
   }
   function platformPresetForType(type) {
     var preset = (PLATFORM_PRESET_BY_TYPE[type] || []).slice();
+    if (type === 'longform' && facebookPublishingEnabled()) preset.push('facebook');
     if (Store.SHORT_TYPES.indexOf(type) !== -1 && directFacebookShortEnabled()) preset.push('facebook');
     return preset;
   }
@@ -3773,7 +3777,7 @@
     var platforms = p.platforms || [];
     return CAPTION_GROUPS[groupKey]
       .filter(function (o) { return platforms.indexOf(o.key) !== -1 &&
-        !(groupKey === 'shortform' && o.key === 'facebook' && !directFacebookShortEnabled()); })
+        !(o.key === 'facebook' && !facebookPublishingEnabled()); })
       .map(function (o) {
         var template = group[o.key] || '';
         var publishText = Store.renderPlatformCaption(template, o.key, buildUtmLink(p, settings, o.key));
@@ -3947,14 +3951,15 @@
     if (!platformGrid || !fieldContentType) return;
     var toggle = platformGrid.querySelector('.platform-toggle[data-platform="facebook"]');
     if (!toggle) return;
-    var paused = Store.SHORT_TYPES.indexOf(fieldContentType.value) !== -1 && !directFacebookShortEnabled();
+    var paused = !facebookPublishingEnabled() ||
+      (Store.SHORT_TYPES.indexOf(fieldContentType.value) !== -1 && !directFacebookShortEnabled());
     var input = toggle.querySelector('input');
     if (paused) {
       input.checked = false;
       toggle.classList.remove('checked');
     }
     input.disabled = paused || IS_REVIEWER;
-    toggle.title = paused ? 'Facebook Reels are being cross-posted from Instagram; direct short-form posting is paused.' : '';
+    toggle.title = paused ? 'Facebook publishing is paused.' : '';
   }
 
   function openPiece(id, closedCb) {
@@ -4818,9 +4823,9 @@
     var wiredPlatforms = effectiveWiredPlatforms();
     var platforms = piece.platforms || [];
     var wired = platforms.filter(function (p) { return wiredPlatforms.indexOf(p) !== -1 &&
-      !(p === 'facebook' && Store.SHORT_TYPES.indexOf(piece.contentType) !== -1 && !directFacebookShortEnabled()); });
+      !(p === 'facebook' && !facebookPublishingEnabled()); });
     var unwired = platforms.filter(function (p) { return wiredPlatforms.indexOf(p) === -1 &&
-      !(p === 'facebook' && Store.SHORT_TYPES.indexOf(piece.contentType) !== -1 && !directFacebookShortEnabled()); });
+      !(p === 'facebook' && !facebookPublishingEnabled()); });
 
     var anyPending = wired.some(function (p) {
       var s = piece[publishStatusFieldFor(p)];
@@ -6072,9 +6077,9 @@
       // disabled outright, per Harvey's "fields not relevant to youtube
       // disabled" — and a piece it didn't create is locked entirely.
       cb.disabled = !canEditRow || (IS_REVIEWER && pl.id !== 'ytshort' && pl.id !== 'ytlong') ||
-        (pl.id === 'facebook' && Store.SHORT_TYPES.indexOf(p.contentType) !== -1 && !directFacebookShortEnabled());
-      if (pl.id === 'facebook' && Store.SHORT_TYPES.indexOf(p.contentType) !== -1 && !directFacebookShortEnabled()) {
-        toggle.title = 'Facebook Reels are being cross-posted from Instagram; direct short-form posting is paused.';
+        (pl.id === 'facebook' && !facebookPublishingEnabled());
+      if (pl.id === 'facebook' && !facebookPublishingEnabled()) {
+        toggle.title = 'Facebook publishing is paused.';
       }
       // Real bug Harvey hit (2026-09-20): a rapid burst of toggles each
       // fired its own immediate Store.put — since the server does a full-
@@ -7144,13 +7149,12 @@
       '<section class="settings-section">' +
         '<h3>Publishing cadence</h3>' +
         '<p class="settings-hint">YouTube Shorts and Instagram share the short-form release slots. ' +
-          'Instagram Reels currently cross-post to Facebook automatically, so direct Facebook short-form publishing is paused. ' +
-          'Longform keeps its separate YouTube/Facebook timeline.</p>' +
+          'Direct Facebook publishing is paused at Harvey\'s request. Instagram and YouTube publishing are unchanged.</p>' +
         '<p class="settings-hint">Approved videos wait naturally in Publishing Queue. When the next slot is available, the scheduler chooses the best short-form or long-form video using topic separation, format variety and age.</p>' +
         '<div class="tiktok-schedule-block shortform-mirror-block">' +
           '<div class="cadence-label">Shared short-form schedule</div>' +
           '<div class="shortform-schedule-summary" id="directShortScheduleSummary">Checking Buffer schedule…</div>' +
-          '<p class="settings-hint tiktok-schedule-note">YouTube Shorts and Instagram release together. Facebook Reels arrive via Instagram cross-posting; TikTok and direct Facebook shorts are paused.</p>' +
+          '<p class="settings-hint tiktok-schedule-note">YouTube Shorts and Instagram release together; direct Facebook and TikTok publishing are paused.</p>' +
         '</div>' +
         '<div class="cadence-grid" id="cadenceGrid"></div>' +
         '<div class="tiktok-schedule-block">' +
