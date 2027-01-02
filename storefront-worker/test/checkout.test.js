@@ -74,12 +74,12 @@ test('checkout saves one D1 order and returns the existing browser contract', as
   sqlite.close();
 });
 
-test('first-edition cap reserves copies before creating a Stripe payment', async () => {
+test('checkout does not impose an automatic first-edition sales cap', async () => {
   const { sqlite, env } = fixture();
   sqlite.prepare(`INSERT INTO orders(id,customer_name,email,phone,country,street1,city,postal_code,
     quantity,book_price_cents,shipping_price_cents,total_price_cents,order_status)
     VALUES('existing','Earlier customer','earlier@example.test','555','US','1 Road','City','10001',
-    349,6500,1000,7500,'SHIPPED')`).run();
+    350,6500,1000,7500,'SHIPPED')`).run();
   let paymentCalls = 0;
   const services = { quote: async (_env, _country, _postcode, quantity) => ({
     ...totals, quantity, bookSubtotalCents: 6500 * quantity, totalPriceCents: 6500 * quantity + 1810,
@@ -87,35 +87,13 @@ test('first-edition cap reserves copies before creating a Stripe payment', async
     paymentCalls++;
     return { id: 'pi_last_copy', client_secret: 'pi_last_copy_secret' };
   } } }) };
-  const tooMany = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent',
+  const nextOrder = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent',
     { ...body, quantity: 2, quoted_total_price_cents: 14810 }), env, '/api/checkout/create-payment-intent', services);
-  assert.equal(tooMany.status, 409);
-  assert.equal((await tooMany.json()).error, 'first_edition_sold_out');
-  assert.equal(paymentCalls, 0);
-  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 1);
-
-  sqlite.prepare(`INSERT INTO orders(id,stripe_payment_intent_id,customer_name,email,phone,country,street1,city,postal_code,
-    quantity,book_price_cents,shipping_price_cents,total_price_cents,order_status)
-    VALUES('recoverable','pi_recoverable','Earlier customer','recoverable@example.test','555','US','1 Road','City','10001',
-    1,6500,1000,7500,'FAILED')`).run();
-  const recoverableFailure = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', body), env,
-    '/api/checkout/create-payment-intent', services);
-  assert.equal(recoverableFailure.status, 409);
-  assert.equal(paymentCalls, 0);
-  sqlite.prepare("UPDATE orders SET stripe_payment_intent_id=NULL WHERE id='recoverable'").run();
-
-  sqlite.prepare(`INSERT INTO orders(id,stripe_payment_intent_id,stripe_payment_status,customer_name,email,phone,country,street1,city,postal_code,
-    quantity,book_price_cents,shipping_price_cents,total_price_cents,order_status)
-    VALUES('canceled','pi_canceled','canceled','Earlier customer','canceled@example.test','555','US','1 Road','City','10001',
-    1,6500,1000,7500,'FAILED')`).run();
-
-  const lastCopy = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', body), env,
-    '/api/checkout/create-payment-intent', services);
-  assert.equal(lastCopy.status, 200);
+  assert.equal(nextOrder.status, 200);
   assert.equal(paymentCalls, 1);
   const availability = await checkoutRoute(new Request('https://example.test/api/checkout/availability'), env,
     '/api/checkout/availability');
-  assert.deepEqual(await availability.json(), { available: false, reason: 'first_edition_sold_out' });
+  assert.deepEqual(await availability.json(), { available: true });
   sqlite.close();
 });
 

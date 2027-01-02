@@ -3,7 +3,6 @@
 import { checkoutRoute } from './checkout.js';
 import { stripeWebhook } from './webhook.js';
 import { processPendingOrders, reconcilePendingPayments } from './fulfillment.js';
-import { releaseStaleCheckoutReservations } from './reservationCleanup.js';
 import { reviewRoute } from './review.js';
 import { processDueReviewRequests } from './reviewRequests.js';
 import { aggregateCompletedDays, getSummary, recordEvent } from './analytics.js';
@@ -118,7 +117,6 @@ export default {
       // other durable jobs for an entire cron interval.
       for (const [name, task] of [
         ['payment reconciliation', () => reconcilePendingPayments(env)],
-        ['stale checkout reservations', () => releaseStaleCheckoutReservations(env)],
         ['fulfillment', () => processPendingOrders(env)],
         ['review requests', () => new Date().getUTCMinutes() < 5 ? processDueReviewRequests(env) : null],
         ['review open metrics', () => {

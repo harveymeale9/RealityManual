@@ -1,6 +1,6 @@
 import { calculateTotal } from './shipping.js';
 import { createPaymentIntent, stripeClient } from './stripeClient.js';
-import { attachPaymentIntent, createOrder, firstEditionCopiesRemaining, getOrderById, hasRecentPaidOrder, toPublicStatus } from './orderStore.js';
+import { attachPaymentIntent, createOrder, getOrderById, hasRecentPaidOrder, toPublicStatus } from './orderStore.js';
 import { normalizeOrderAttribution, normalizePostalCode, normalizeQuantity, validateCheckoutInput } from './validation.js';
 import { voucherDiscount } from './vouchers.js';
 
@@ -45,8 +45,7 @@ async function applyVoucher(db, totals, body) {
 export async function checkoutRoute(request, env, path, { quote = calculateTotal, payments = stripeClient } = {}) {
   if (path === '/api/checkout/availability' && request.method === 'GET') {
     if (env.CHECKOUT_ENABLED !== 'true') return json({ available: false });
-    const available = await firstEditionCopiesRemaining(env.DB) > 0;
-    return json({ available, ...(available ? {} : { reason: 'first_edition_sold_out' }) });
+    return json({ available: true });
   }
   if (env.CHECKOUT_ENABLED !== 'true') {
     return json({ error: 'checkout_temporarily_unavailable', message: 'Orders are temporarily unavailable. No payment has been taken.' }, 503);
@@ -147,8 +146,6 @@ export async function checkoutRoute(request, env, path, { quote = calculateTotal
   }
 
   const order = await createOrder(env.DB, { ...body, postal_code: postcode }, totals, normalizeOrderAttribution(body.attribution));
-  if (!order) return json({ error: 'first_edition_sold_out',
-    message: 'The limited first edition is sold out. No payment has been started.' }, 409);
   try {
     const intent = await createPaymentIntent(payments(env.STRIPE_SECRET_KEY), {
       amountCents: totals.totalPriceCents, currency: totals.currency, orderId: order.id, country, quantity,

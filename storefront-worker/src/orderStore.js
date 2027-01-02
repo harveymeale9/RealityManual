@@ -2,16 +2,6 @@
 // delayed/duplicate Stripe event can never reopen a paid, printed or refunded
 // order, even if two Worker invocations race.
 const PAID_STATES = new Set(['PAYMENT_RECEIVED', 'FULFILLMENT_RETRY', 'BOOKVAULT_ACCEPTED', 'SHIPPED']);
-export const FIRST_EDITION_LIMIT = 350;
-
-// Count paid/refunded orders and still-payable PaymentIntents. A cancelled
-// PaymentIntent cannot subsequently complete, so its failed order no longer
-// reserves a copy. Keep the matching predicate in the atomic INSERT below.
-const RESERVED_COPIES_WHERE = "(order_status != 'FAILED' OR stripe_payment_intent_id IS NOT NULL) AND NOT (order_status = 'FAILED' AND COALESCE(stripe_payment_status,'') = 'canceled')";
-export async function firstEditionCopiesRemaining(db) {
-  const row = await db.prepare(`SELECT COALESCE(SUM(quantity),0) AS copies FROM orders WHERE ${RESERVED_COPIES_WHERE}`).first();
-  return Math.max(0, FIRST_EDITION_LIMIT - Number(row?.copies || 0));
-}
 
 export async function createOrder(db, body, totals, attributionJson) {
   const id = crypto.randomUUID();
@@ -27,8 +17,7 @@ export async function createOrder(db, body, totals, attributionJson) {
       shipping_min_delivery_days, shipping_max_delivery_days, total_price_cents, currency,
       voucher_code_hash, voucher_discount_cents,
       review_request_opt_in, review_request_opt_in_at, review_request_opt_out_at, attribution_json, order_status
-    ) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'PAYMENT_PENDING'
-    WHERE (SELECT COALESCE(SUM(quantity),0) FROM orders WHERE ${RESERVED_COPIES_WHERE}) + ? <= ${FIRST_EDITION_LIMIT}
+    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'PAYMENT_PENDING')
   `).bind(
     id, body.customer_name.trim(), body.email.trim(), body.phone.trim(), body.country_code.trim().toUpperCase(),
     body.street1.trim(), body.street2?.trim() || null, body.city.trim(), body.state?.trim() || null,
@@ -39,20 +28,9 @@ export async function createOrder(db, body, totals, attributionJson) {
     reviewEligible ? 1 : 0,
     reviewEligible ? new Date().toISOString() : null,
     body.review_request_opt_out === true ? new Date().toISOString() : null,
-    attributionJson, totals.quantity,
+    attributionJson,
   ).run();
   return getOrderById(db, id);
-}
-
-export async function releaseCancelledReservation(db, order) {
-  const result = await db.prepare(`UPDATE orders SET order_status = 'FAILED', stripe_payment_status = 'canceled',
-    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-    WHERE id = ? AND stripe_payment_intent_id = ?
-      AND order_status IN ('FAILED','PAYMENT_PENDING')
-      AND (stripe_payment_status IS NULL OR stripe_payment_status = 'requires_payment_method')
-      AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-24 hours')`)
-    .bind(order.id, order.stripe_payment_intent_id).run();
-  return result.meta?.changes === 1;
 }
 
 export async function attachPaymentIntent(db, orderId, paymentIntentId) {
