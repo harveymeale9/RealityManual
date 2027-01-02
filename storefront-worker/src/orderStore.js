@@ -4,12 +4,12 @@
 const PAID_STATES = new Set(['PAYMENT_RECEIVED', 'FULFILLMENT_RETRY', 'BOOKVAULT_ACCEPTED', 'SHIPPED']);
 export const FIRST_EDITION_LIMIT = 350;
 
-// Count pending, paid and refunded orders, plus failed payments that still
-// have a PaymentIntent (which can recover). Only failed setup attempts with
-// no PaymentIntent release their reservation. This deliberately errs toward
-// stopping early rather than selling more than the cap.
+// Count paid/refunded orders and still-payable PaymentIntents. A cancelled
+// PaymentIntent cannot subsequently complete, so its failed order no longer
+// reserves a copy. Keep the matching predicate in the atomic INSERT below.
+const RESERVED_COPIES_WHERE = "(order_status != 'FAILED' OR stripe_payment_intent_id IS NOT NULL) AND NOT (order_status = 'FAILED' AND COALESCE(stripe_payment_status,'') = 'canceled')";
 export async function firstEditionCopiesRemaining(db) {
-  const row = await db.prepare("SELECT COALESCE(SUM(quantity),0) AS copies FROM orders WHERE order_status != 'FAILED' OR stripe_payment_intent_id IS NOT NULL").first();
+  const row = await db.prepare(`SELECT COALESCE(SUM(quantity),0) AS copies FROM orders WHERE ${RESERVED_COPIES_WHERE}`).first();
   return Math.max(0, FIRST_EDITION_LIMIT - Number(row?.copies || 0));
 }
 
@@ -28,7 +28,7 @@ export async function createOrder(db, body, totals, attributionJson) {
       voucher_code_hash, voucher_discount_cents,
       review_request_opt_in, review_request_opt_in_at, review_request_opt_out_at, attribution_json, order_status
     ) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'PAYMENT_PENDING'
-    WHERE (SELECT COALESCE(SUM(quantity),0) FROM orders WHERE order_status != 'FAILED' OR stripe_payment_intent_id IS NOT NULL) + ? <= ${FIRST_EDITION_LIMIT}
+    WHERE (SELECT COALESCE(SUM(quantity),0) FROM orders WHERE ${RESERVED_COPIES_WHERE}) + ? <= ${FIRST_EDITION_LIMIT}
   `).bind(
     id, body.customer_name.trim(), body.email.trim(), body.phone.trim(), body.country_code.trim().toUpperCase(),
     body.street1.trim(), body.street2?.trim() || null, body.city.trim(), body.state?.trim() || null,
@@ -42,6 +42,17 @@ export async function createOrder(db, body, totals, attributionJson) {
     attributionJson, totals.quantity,
   ).run();
   return getOrderById(db, id);
+}
+
+export async function releaseCancelledReservation(db, order) {
+  const result = await db.prepare(`UPDATE orders SET order_status = 'FAILED', stripe_payment_status = 'canceled',
+    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+    WHERE id = ? AND stripe_payment_intent_id = ?
+      AND order_status IN ('FAILED','PAYMENT_PENDING')
+      AND (stripe_payment_status IS NULL OR stripe_payment_status = 'requires_payment_method')
+      AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-24 hours')`)
+    .bind(order.id, order.stripe_payment_intent_id).run();
+  return result.meta?.changes === 1;
 }
 
 export async function attachPaymentIntent(db, orderId, paymentIntentId) {
@@ -90,6 +101,7 @@ export async function applyPaymentEvent(db, paymentIntentId, newStatus, stripeSt
       payment_failure_type = ?, payment_failure_code = ?, payment_decline_code = ?, payment_failure_message = ?,
       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
     WHERE stripe_payment_intent_id = ? AND order_status IN (${placeholders})
+      AND NOT (order_status = 'FAILED' AND COALESCE(stripe_payment_status,'') = 'canceled')
   `).bind(
     newStatus, stripeStatus, liveMode ? 1 : 0, newStatus,
     failed ? clean(failure?.type, 60) : null,

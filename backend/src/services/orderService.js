@@ -15,11 +15,13 @@ const insertOrderStmt = db.prepare(`
     @book_price_cents, @shipping_price_cents, @shipping_service_name, @shipping_service_id, @shipping_min_delivery_days,
     @shipping_max_delivery_days, @total_price_cents, @currency, @review_request_opt_in,
     @review_request_opt_in_at, @review_request_opt_out_at, @attribution_json, 'PAYMENT_PENDING'
-  WHERE (SELECT COALESCE(SUM(quantity),0) FROM orders WHERE order_status != 'FAILED' OR stripe_payment_intent_id IS NOT NULL) + @quantity <= 350
+  WHERE (SELECT COALESCE(SUM(quantity),0) FROM orders WHERE
+    (order_status != 'FAILED' OR stripe_payment_intent_id IS NOT NULL)
+    AND NOT (order_status = 'FAILED' AND COALESCE(stripe_payment_status,'') = 'canceled')) + @quantity <= 350
 `);
 
 const firstEditionRemainingStmt = db.prepare(
-  "SELECT MAX(0, 350 - COALESCE(SUM(quantity),0)) AS remaining FROM orders WHERE order_status != 'FAILED' OR stripe_payment_intent_id IS NOT NULL"
+  "SELECT MAX(0, 350 - COALESCE(SUM(quantity),0)) AS remaining FROM orders WHERE (order_status != 'FAILED' OR stripe_payment_intent_id IS NOT NULL) AND NOT (order_status = 'FAILED' AND COALESCE(stripe_payment_status,'') = 'canceled')"
 );
 
 const setPaymentIntentStmt = db.prepare(`

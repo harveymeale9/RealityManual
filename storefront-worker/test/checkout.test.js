@@ -104,6 +104,11 @@ test('first-edition cap reserves copies before creating a Stripe payment', async
   assert.equal(paymentCalls, 0);
   sqlite.prepare("UPDATE orders SET stripe_payment_intent_id=NULL WHERE id='recoverable'").run();
 
+  sqlite.prepare(`INSERT INTO orders(id,stripe_payment_intent_id,stripe_payment_status,customer_name,email,phone,country,street1,city,postal_code,
+    quantity,book_price_cents,shipping_price_cents,total_price_cents,order_status)
+    VALUES('canceled','pi_canceled','canceled','Earlier customer','canceled@example.test','555','US','1 Road','City','10001',
+    1,6500,1000,7500,'FAILED')`).run();
+
   const lastCopy = await checkoutRoute(makeRequest('/api/checkout/create-payment-intent', body), env,
     '/api/checkout/create-payment-intent', services);
   assert.equal(lastCopy.status, 200);
