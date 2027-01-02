@@ -6489,13 +6489,17 @@ function recoverInflightVideoJobs() {
     if (interruptedPlatforms.length || piece.directShortPublishStatus === 'error' ||
         piece.directLongformPublishStatus === 'error') {
       const destinations = (Array.isArray(piece.publishBatchDestinations) ? piece.publishBatchDestinations : [])
-        .filter(function (destination) { return piece[publishStatusField(destination.platform)] === 'error'; });
+        .filter(function (destination) {
+          return (FACEBOOK_PUBLISHING_ENABLED || destination.platform !== 'facebook') &&
+            piece[publishStatusField(destination.platform)] === 'error';
+        });
       // A scheduled release was previously cleared on restart. Restore only
       // failed destinations from the durable approved payload, never the
       // platforms already confirmed public.
       piece.publishRetryDestinations = destinations;
-      piece.publishRetryAttempts = Number(piece.publishRetryAttempts) || 0;
-      piece.publishRetryNextAt = new Date(Date.now() + publishRetryDelay(piece.publishRetryAttempts)).toISOString();
+      piece.publishRetryAttempts = destinations.length ? Number(piece.publishRetryAttempts) || 0 : 0;
+      piece.publishRetryNextAt = destinations.length
+        ? new Date(Date.now() + publishRetryDelay(piece.publishRetryAttempts)).toISOString() : '';
       piece.scheduledPublishDestinations = [];
       piece.queuedPublishDestinations = [];
       piece.stage = publishBatchState.completedStage(piece, piece.publishBatchPlatforms) || 'scheduled';
