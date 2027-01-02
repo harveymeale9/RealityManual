@@ -50,6 +50,7 @@ const facebookPublishMedia = require('./src/facebookPublishMedia');
 const facebookReplay = require('./src/facebookReplay');
 const facebookShortformPause = require('./src/facebookShortformPause');
 const shortformSchedule = require('./src/shortformSchedule');
+const longformScheduleVerification = require('./src/longformScheduleVerification');
 const topicSchedule = require('./src/topicSchedule');
 const publishPolicy = require('./src/publishPolicy');
 const publishingQueue = require('./src/publishingQueue');
@@ -2338,7 +2339,7 @@ const SERVER_OWNED_PIECE_FIELDS = [
   'tiktokPublishDestination', 'instagramContainerId', 'instagramContainerCreatedAt',
   'youtubeThumbnailStatus', 'youtubeThumbnailError', 'youtubeThumbnailAttempts',
   'youtubeThumbnailNextAt', 'youtubeThumbnailUploadedAt',
-  'youtubeAdvanceDueAt', 'youtubeAdvanceStatus', 'youtubeAdvanceAlertSentAt',
+  'youtubeAdvanceDueAt', 'youtubeAdvanceStatus', 'youtubeAdvanceAlertSentAt', 'youtubeScheduleMissingAlertSentAt',
   'youtubeDescriptionText', 'youtubeDescriptionSourceHash',
   'socialDescriptionText', 'socialDescriptionSourceHash'
 ];
@@ -4549,20 +4550,22 @@ function advancedLongformSlot(piece, pieces, now) {
     piece.id === LEGACY_REINVENT_ID ? LEGACY_REINVENT_SLOT : '';
   if (legacySlot) {
     if (now >= Date.parse(legacySlot) - 60000) return '';
-    if (pieces.some(function (other) { return other.id !== piece.id &&
+    if (pieces.some(function (other) { return other.id !== piece.id && other.youtubeAdvanceStatus !== 'missing' &&
       (other.youtubeAdvanceDueAt === legacySlot ||
         (other.stage === 'scheduled' && other.scheduledAt === legacySlot)); })) return '';
     return legacySlot;
   }
   if (Date.parse(piece.publishingQueuedAt || '') < LONGFORM_ADVANCE_START) return '';
   const reservedFriday = pieces.some(function (other) {
-    return other.id !== piece.id && (other.youtubeAdvanceDueAt === ONE_OFF_FRIDAY ||
-      (other.stage === 'scheduled' && other.scheduledAt === ONE_OFF_FRIDAY));
+    return other.id !== piece.id && other.youtubeAdvanceStatus !== 'missing' &&
+      (other.youtubeAdvanceDueAt === ONE_OFF_FRIDAY ||
+        (other.stage === 'scheduled' && other.scheduledAt === ONE_OFF_FRIDAY));
   });
   if (piece.id === ONE_OFF_FRIDAY_ID && now < Date.parse(ONE_OFF_FRIDAY) - 60000 && !reservedFriday) return ONE_OFF_FRIDAY;
   const occupied = pieces.filter(function (other) {
     return other.id !== piece.id && other.contentType === 'longform' &&
-      (['scheduled', 'live'].includes(other.stage) || other.youtubeAdvanceDueAt);
+      (['scheduled', 'live'].includes(other.stage) || other.youtubeAdvanceDueAt) &&
+      other.youtubeAdvanceStatus !== 'missing';
   }).map(function (other) { return other.youtubeAdvanceDueAt || other.scheduledAt || other.postedAt; });
   // The pre-existing queue retains first claim on normal slots. Its Money
   // card has a separately reserved Sunday release, not a Tuesday claim.
@@ -4572,6 +4575,65 @@ function advancedLongformSlot(piece, pieces, now) {
       Date.parse(other.publishingQueuedAt || '') < LONGFORM_ADVANCE_START;
   }).length;
   return shortformSchedule.nextAvailableLongformSlots(now, null, null, occupied, legacyWaiting + 1)[legacyWaiting] || '';
+}
+
+let longformScheduleVerificationInFlight = null;
+async function verifiedLongformSchedulingPieces(now) {
+  if (longformScheduleVerificationInFlight) return longformScheduleVerificationInFlight;
+  longformScheduleVerificationInFlight = runLongformScheduleVerification(now);
+  try { return await longformScheduleVerificationInFlight; }
+  finally { longformScheduleVerificationInFlight = null; }
+}
+
+async function runLongformScheduleVerification(now) {
+  const pieces = allPieceRecords();
+  const scheduled = pieces.filter(function (piece) {
+    return piece && piece.contentType === 'longform' && piece.stage === 'scheduled' &&
+      piece.youtubeAdvanceStatus === 'scheduled';
+  });
+  // A lookup failure throws: never choose a slot from unverified local dates.
+  const statuses = scheduled.length ? await youtubeAuth.fetchVideoStatuses(await getValidYoutubeAccessToken(),
+    scheduled.map(function (piece) { return piece.youtubeVideoId; }).filter(Boolean)) : [];
+  const verified = longformScheduleVerification.reconcile(pieces, statuses, now);
+  for (const change of verified.moved) {
+    const latest = getPieceRecord(change.piece.id);
+    if (latest && latest.stage === 'scheduled' && latest.youtubeAdvanceStatus === 'scheduled' &&
+        latest.youtubeVideoId === change.piece.youtubeVideoId) {
+      updatePieceFields(latest.id, { scheduledAt: change.dueAt, youtubeAdvanceDueAt: change.dueAt });
+    }
+  }
+  for (const issue of verified.unavailable) {
+    const latest = getPieceRecord(issue.piece.id);
+    if (!latest || latest.stage !== 'scheduled' || latest.youtubeAdvanceStatus !== 'scheduled' ||
+        latest.youtubeVideoId !== issue.piece.youtubeVideoId || Date.parse(latest.scheduledAt || '') <= now) continue;
+    // Do not retry an ambiguous or deleted upload. Block any dependent
+    // Facebook release, surface a real error, and alert once for review.
+    updatePieceFields(latest.id, { youtubeAdvanceStatus: 'missing', youtubePublishStatus: 'error',
+      youtubePublishError: 'Scheduled YouTube upload is unavailable (' + issue.reason + ').',
+      directLongformPublishStatus: 'error' });
+    if (!latest.youtubeScheduleMissingAlertSentAt && mailboxTransport) {
+      try {
+        await mailbox.sendAutomated({ to: [process.env.PUBLISH_ALERT_RECIPIENT || 'harveymeale9@gmail.com'], cc: [],
+          subject: 'Scheduled YouTube upload needs attention: ' + String(latest.title || '').slice(0, 150),
+          textBody: 'The scheduled YouTube upload for ' + String(latest.title || '') +
+            ' is no longer available as a future scheduled video. Its other platform release has been held; no replacement was uploaded. Please check YouTube Studio.' });
+        updatePieceFields(latest.id, { youtubeScheduleMissingAlertSentAt: new Date().toISOString() });
+      } catch (error) { console.error('Missing scheduled YouTube upload alert failed:', error.message); }
+    }
+  }
+  for (const piece of pieces) {
+    if (piece && piece.youtubeAdvanceStatus === 'missing' && !piece.youtubeScheduleMissingAlertSentAt &&
+        Date.parse(piece.scheduledAt || '') > now && mailboxTransport) {
+      try {
+        await mailbox.sendAutomated({ to: [process.env.PUBLISH_ALERT_RECIPIENT || 'harveymeale9@gmail.com'], cc: [],
+          subject: 'Scheduled YouTube upload needs attention: ' + String(piece.title || '').slice(0, 150),
+          textBody: 'The scheduled YouTube upload for ' + String(piece.title || '') +
+            ' is unavailable. Its other platform release has been held; no replacement was uploaded. Please check YouTube Studio.' });
+        updatePieceFields(piece.id, { youtubeScheduleMissingAlertSentAt: new Date().toISOString() });
+      } catch (error) { console.error('Missing scheduled YouTube upload alert retry failed:', error.message); }
+    }
+  }
+  return verified.pieces;
 }
 
 async function advanceQueuedLongformYouTube() {
@@ -4588,12 +4650,14 @@ async function advanceQueuedLongformYouTube() {
     for (const candidate of candidates) {
       let piece = getPieceRecord(candidate.id);
       if (!piece || piece.stage !== 'publishing_queue' || !Array.isArray(piece.queuedPublishDestinations)) continue;
-      if (!piece.youtubeAdvanceStatus) {
-        const dueAt = advancedLongformSlot(piece, allPieceRecords(), now);
+      if (!piece.youtubeAdvanceStatus || piece.youtubeAdvanceStatus === 'reserved') {
+        const dueAt = advancedLongformSlot(piece, await verifiedLongformSchedulingPieces(now), now);
         if (!dueAt) continue;
-        piece.youtubeAdvanceDueAt = dueAt;
-        piece.youtubeAdvanceStatus = 'reserved';
-        savePieceRecord(piece);
+        if (piece.youtubeAdvanceDueAt !== dueAt || piece.youtubeAdvanceStatus !== 'reserved') {
+          piece.youtubeAdvanceDueAt = dueAt;
+          piece.youtubeAdvanceStatus = 'reserved';
+          savePieceRecord(piece);
+        }
       }
       if (piece.id === ONE_OFF_MONEY_ID && now < Date.parse(ONE_OFF_FRIDAY) &&
           !allPieceRecords().some(function (other) {
@@ -5334,7 +5398,14 @@ app.post('/api/publish/:id', requireAuthOrReviewer, async function (req, res) {
     piece.order = (queueOrders.length ? Math.max.apply(Math, queueOrders) : 0) + 10;
     piece.publishingQueuedAt = piece.publishingQueuedAt || new Date().toISOString();
     piece.queuedPublishDestinations = destinations;
-    const advancedDueAt = advancedLongformSlot(piece, allPieceRecords(), Date.now());
+    let verifiedPieces;
+    try { verifiedPieces = await verifiedLongformSchedulingPieces(Date.now()); }
+    catch (error) {
+      console.error('YouTube slot verification failed:', error.message);
+      return res.status(503).json({ error: 'youtube_schedule_unavailable',
+        message: 'Could not verify existing YouTube release dates. Please retry before scheduling.' });
+    }
+    const advancedDueAt = advancedLongformSlot(piece, verifiedPieces, Date.now());
     if (advancedDueAt) {
       piece.youtubeAdvanceDueAt = advancedDueAt;
       piece.youtubeAdvanceStatus = 'reserved';
@@ -6453,11 +6524,20 @@ const httpServer = app.listen(PORT, function () {
     }, 5000).unref();
   }
   advanceQueuedLongformYouTube().catch(function (error) { console.error('initial long-form advance scheduling failed:', error.message); });
+  verifiedLongformSchedulingPieces(Date.now()).catch(function (error) {
+    console.error('initial YouTube schedule verification failed:', error.message);
+  });
   const advanceLongformTimer = setInterval(function () {
     advanceQueuedLongformYouTube().catch(function (error) { console.error('long-form advance scheduling failed:', error.message); });
     reconcileAdvancedLongformYouTube().catch(function (error) { console.error('long-form YouTube reconciliation failed:', error.message); });
   }, 60 * 1000);
   if (advanceLongformTimer.unref) advanceLongformTimer.unref();
+  const longformScheduleAuditTimer = setInterval(function () {
+    verifiedLongformSchedulingPieces(Date.now()).catch(function (error) {
+      console.error('YouTube schedule verification failed:', error.message);
+    });
+  }, 60 * 60 * 1000);
+  if (longformScheduleAuditTimer.unref) longformScheduleAuditTimer.unref();
   schedulePublishingQueueDrain();
   archiveQueuedPublishMedia().catch(function (error) { console.error('initial queue media archive failed:', error.message); });
   const queueArchiveTimer = setInterval(function () {

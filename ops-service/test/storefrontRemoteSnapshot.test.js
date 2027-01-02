@@ -23,13 +23,16 @@ function snapshot() {
 }
 
 test('PII-free in-memory Worker snapshot supports existing sales and website reports', () => {
-  const db = buildDatabase(snapshot());
+  const data = snapshot();
+  const db = buildDatabase(data);
   try {
     assert.equal(reporting.getSalesDashboard(db).periods.today.paid_orders, 1);
     assert.equal(reporting.getOrdersHealth(db).summary.awaiting_bookvault, 1);
     assert.equal(reporting.getWebsiteTraffic(db).last_7_days, 0);
     assert.equal(reporting.getWebsiteAnalyticsSummary(db).today.page_views, 0);
-    assert.equal(reporting.getPeriodReport(db, '2026-11-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z').sales.paid_orders, 1);
+    const orderTime = Date.parse(data.tables.orders[0].created_at);
+    assert.equal(reporting.getPeriodReport(db,
+      new Date(orderTime - 86400000).toISOString(), new Date(orderTime + 86400000).toISOString()).sales.paid_orders, 1);
     assert.equal(db.prepare('PRAGMA database_list').all()[0].file, '');
   } finally { db.close(); }
 });
